@@ -92,6 +92,16 @@ function platform_route(string $method, string $path): void {
                 else { ins('temple_domains', ['temple_id' => $t['id'], 'host' => $host]); $msg = 'Domain added. Point its DNS to the hosting and add it as an alias/parked domain in hPanel.'; }
             } elseif ($act === 'domain_remove') {
                 q('DELETE FROM temple_domains WHERE id = ? AND temple_id = ?', [(int) ($_POST['id'] ?? 0), $t['id']]); $msg = 'Domain removed.';
+            } elseif ($act === 'support') {
+                // Open this temple's app as "Platform support": one-use link, valid 2 minutes, recorded.
+                $tok = rand_token(32);
+                ins('support_tokens', ['id' => hash('sha256', $tok), 'temple_id' => $t['id'], 'admin_id' => $s['user']['id'], 'expires_at' => date('Y-m-d H:i:s', time() + 120)]);
+                audit((int) $t['id'], null, 'support_open', 'admin ' . $s['user']['email']);
+                // A page with a link, not a redirect: the console's CSP (form-action 'self') blocks a POST redirect to another address.
+                $go = temple_url($t) . '/support/' . $tok;
+                header('Cache-Control: no-store');
+                platform_page('Opening ' . $t['name'], '<meta http-equiv="refresh" content="0;url=' . h($go) . '"><section class="card stack"><h1>Opening ' . h($t['name']) . '…</h1><p class="muted">Signing in as Platform support. If nothing happens in a moment:</p><p><a class="btn primary" href="' . h($go) . '">Open their dashboard</a></p><p class="muted small">This link works once, for 2 minutes.</p></section>');
+                exit;
             } elseif ($act === 'invite') {
                 $u = one('SELECT * FROM users WHERE id = ? AND temple_id = ?', [(int) ($_POST['uid'] ?? 0), $t['id']]);
                 if ($u) $invite = [$u, platform_invite($t, (int) $u['id'])];
@@ -99,13 +109,13 @@ function platform_route(string $method, string $path): void {
             $t = one('SELECT * FROM temples WHERE id = ?', [$t['id']]);
         }
         if (isset($_GET['invite']) && !$invite) {
-            $u = one("SELECT * FROM users WHERE temple_id = ? AND role = 'custodian' ORDER BY id LIMIT 1", [$t['id']]);
+            $u = one("SELECT * FROM users WHERE temple_id = ? AND role = 'custodian' AND phone <> 'support' ORDER BY id LIMIT 1", [$t['id']]);
             if ($u && !$u['pass_hash']) $invite = [$u, platform_invite($t, (int) $u['id'])];
         }
         $t['settings'] = array_replace_recursive(default_settings(), json_decode($t['settings'] ?: '{}', true) ?: []);
         $url = temple_url($t);
         $domains = all('SELECT * FROM temple_domains WHERE temple_id = ? ORDER BY id', [$t['id']]);
-        $users = all("SELECT * FROM users WHERE temple_id = ? AND role = 'custodian' ORDER BY id", [$t['id']]);
+        $users = all("SELECT * FROM users WHERE temple_id = ? AND role = 'custodian' AND phone <> 'support' ORDER BY id", [$t['id']]);
         $stats = one("SELECT COUNT(*) n, COALESCE(SUM(total), 0) amt FROM receipts WHERE temple_id = ? AND status = 'active'", [$t['id']]);
         $html = '<p><a href="/platform">← All temples</a></p>' . ($msg ? '<p class="note">' . h($msg) . '</p>' : '');
         if ($invite) {
@@ -113,7 +123,11 @@ function platform_route(string $method, string $path): void {
             $html .= '<div class="note ok"><p><strong>Invite link for ' . h($invite[0]['name']) . '</strong> (valid 72 hours, one use):</p><p class="mono break">' . h($invite[1]) . '</p><p><a class="btn" href="' . h($wa) . '" target="_blank" rel="noopener">Send on WhatsApp</a></p></div>';
         }
         $act = ' action="/platform/temples/' . (int) $t['id'] . '"';
+        $visits = all("SELECT at, ref FROM audit WHERE temple_id = ? AND action = 'support_open' ORDER BY id DESC LIMIT 5", [$t['id']]);
         $html .= '<h1>' . h($t['name']) . '</h1><p class="muted">' . h($url) . ' · ' . (int) $stats['n'] . ' receipts · ' . h(money((int) $stats['amt'])) . '</p>
+        <section class="card stack"><h2>Support access</h2><p class="muted">Opens this temple\'s app exactly as its custodian sees it, to check a problem. You are signed in as “Platform support” for 2 hours; receipts you make show that name, and the custodian sees each visit in Team.</p>
+          <form method="post" target="_blank"' . $act . '>' . $csrf . '<input type="hidden" name="act" value="support"><button class="btn primary">Open their dashboard ↗</button></form>'
+          . ($visits ? '<p class="muted small">Recent: ' . h(implode(', ', array_map(fn($v) => substr($v['at'], 0, 16), $visits))) . '</p>' : '') . '</section>
         <form method="post" class="stack card"' . $act . '>' . $csrf . '<input type="hidden" name="act" value="save"><h2>Temple</h2>
           <label>Name<input name="name" value="' . h($t['name']) . '" required></label>
           <label>Status<select name="status"><option value="active"' . ($t['status'] === 'active' ? ' selected' : '') . '>Active</option><option value="suspended"' . ($t['status'] === 'suspended' ? ' selected' : '') . '>Paused (staff cannot work)</option></select></label>
@@ -129,7 +143,7 @@ function platform_route(string $method, string $path): void {
     }
 
     // Dashboard: all temples + add form.
-    $rows = all("SELECT t.*, (SELECT COUNT(*) FROM users u WHERE u.temple_id = t.id AND u.active = 1) staff, (SELECT host FROM temple_domains d WHERE d.temple_id = t.id ORDER BY id LIMIT 1) domain,
+    $rows = all("SELECT t.*, (SELECT COUNT(*) FROM users u WHERE u.temple_id = t.id AND u.active = 1 AND u.phone <> 'support') staff, (SELECT host FROM temple_domains d WHERE d.temple_id = t.id ORDER BY id LIMIT 1) domain,
         (SELECT COUNT(*) FROM receipts r WHERE r.temple_id = t.id AND r.status = 'active' AND r.created_at >= ?) today_n,
         (SELECT MAX(created_at) FROM receipts r WHERE r.temple_id = t.id) last_at FROM temples t ORDER BY t.id DESC", [today() . ' 00:00:00']);
     $html = ($flash ? '<p class="note bad">' . h($flash) . '</p>' : '') . '<h1>Temples <span class="muted">(' . count($rows) . ')</span></h1><div class="table-wrap"><table class="table"><thead><tr><th>Temple</th><th>Address</th><th>Staff</th><th>Receipts today</th><th>Last receipt</th><th>Status</th></tr></thead><tbody>';

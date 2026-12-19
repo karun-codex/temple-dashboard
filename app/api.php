@@ -20,7 +20,8 @@ function api_route(string $method, string $path): never {
     if ($a === 'r' && $b) public_receipt_api($t, $method, $b, $c);
     if ($a === 'razorpay' && $b === 'webhook' && $method === 'POST') razorpay_webhook($t);
 
-    if ($t['status'] !== 'active') fail('This temple account is paused. Please contact support.', 423);
+    $ss = current_session('staff');
+    if ($t['status'] !== 'active' && !($ss && is_support($ss['user']))) fail('This temple account is paused. Please contact support.', 423);
 
     // ---------- signed in ----------
     switch ($a) {
@@ -274,7 +275,9 @@ function api_expenses(array $t, string $method, ?string $id): never {
 function api_team(array $t, string $method, ?string $id, ?string $act): never {
     $me = staff('custodian');
     $tid = (int) $t['id'];
-    $list = fn() => json_out(['team' => array_map('user_out', all("SELECT * FROM users WHERE temple_id = ? ORDER BY active DESC, CASE role WHEN 'custodian' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, name", [$tid]))]);
+    $list = fn() => json_out(['team' => array_map('user_out', all("SELECT * FROM users WHERE temple_id = ? AND phone <> ? ORDER BY active DESC, CASE role WHEN 'custodian' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, name", [$tid, SUPPORT_PHONE])),
+        // Shown to the custodian, so platform support visits are never hidden.
+        'support_visits' => all("SELECT at FROM audit WHERE temple_id = ? AND action = 'support_in' ORDER BY id DESC LIMIT 5", [$tid])]);
     if ($method === 'GET') $list();
     $in = body();
     $role = in_array($in['role'] ?? '', array_keys(ROLES)) ? $in['role'] : 'counter';
@@ -288,7 +291,7 @@ function api_team(array $t, string $method, ?string $id, ?string $act): never {
         audit($tid, (int) $me['id'], 'team_add', $phone);
         json_out(['user' => user_out(one('SELECT * FROM users WHERE id = ?', [$nid]))] + invite_link($t, $nid));
     }
-    $u = $id ? one('SELECT * FROM users WHERE id = ? AND temple_id = ?', [(int) $id, $tid]) : null;
+    $u = $id ? one('SELECT * FROM users WHERE id = ? AND temple_id = ? AND phone <> ?', [(int) $id, $tid, SUPPORT_PHONE]) : null;
     if (!$u) fail('Not found.', 404);
     if ($method === 'POST' && $act === 'invite') {
         audit($tid, (int) $me['id'], 'team_invite', $u['phone']);
@@ -296,7 +299,7 @@ function api_team(array $t, string $method, ?string $id, ?string $act): never {
     }
     if ($method === 'PUT') {
         $active = !isset($in['active']) || $in['active'] ? 1 : 0;
-        $custodians = (int) val("SELECT COUNT(*) FROM users WHERE temple_id = ? AND role = 'custodian' AND active = 1", [$tid]);
+        $custodians = (int) val("SELECT COUNT(*) FROM users WHERE temple_id = ? AND role = 'custodian' AND active = 1 AND phone <> ?", [$tid, SUPPORT_PHONE]);
         if ($u['role'] === 'custodian' && ($role !== 'custodian' || !$active) && $custodians <= 1) fail('The temple needs at least one active custodian.');
         if ((int) $u['id'] === (int) $me['id'] && !$active) fail('You cannot switch off your own login.');
         $name = str($in['name'] ?? $u['name'], 120) ?: $u['name'];

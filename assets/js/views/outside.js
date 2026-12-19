@@ -43,7 +43,7 @@ function map(app) {
           <p class="eyebrow">Platform admin · only you</p>
           <h2>Platform console</h2>
           <p class="addr"><span class="mono">${esc(B)}/platform</span> <span class="hint">example address</span></p>
-          <p class="muted">Add a temple, give it a sub-address and its own domain, send the custodian’s invite link, pause or switch on a temple, and see each temple’s activity. It has no access to devotee details beyond counts.</p>
+          <p class="muted">Add a temple, give it a sub-address and its own domain, send the custodian’s invite link, pause or switch on a temple, see each temple’s activity, and <b>open any temple’s dashboard as support</b> when they report a problem (every visit is recorded and shown to the custodian).</p>
           <p class="cred">Demo login: <b>admin@example.com</b> · <b>platform123</b></p>
           <a class="btn primary" href="#/platform">Open the platform console</a>
         </div>
@@ -199,6 +199,10 @@ async function pTemple(box, slug) {
     <div class="pf-title"><div><p class="eyebrow">Temple</p><h1>${esc(t.name)}</h1><p class="muted small">Added ${esc(niceDate(t.created_at.slice(0, 10)))} · ${t.total_n} receipts · last active ${esc(ago(t.last_active))}</p></div>
       <a class="btn" href="#/t/${esc(t.slug)}/">Open temple app ↗</a></div>
     <div class="kpis"><div class="kpi"><span>Receipts today</span><strong>${t.today_n}</strong></div><div class="kpi"><span>Booked today</span><strong>${esc(money(t.today_amt))}</strong></div><div class="kpi"><span>Staff</span><strong>${t.staff}</strong></div><div class="kpi"><span>Offerings</span><strong>${t.offerings}</strong></div></div>
+    <section class="card stack support-card"><h2>Support access</h2>
+      <p class="muted">Opens this temple’s app exactly as its custodian sees it, to check a problem they report. You are signed in as “Platform support” for 2 hours. Receipts you make show that name, and the custodian sees every visit in Team.</p>
+      <button class="btn primary" type="button" id="sup">Open their dashboard</button>
+      ${t.support_visits.length ? `<p class="muted small">Recent visits: ${t.support_visits.map(v => esc(niceDate(v.slice(0, 10)) + ' ' + v.slice(11, 16))).join(', ')}</p>` : ''}</section>
     <form class="card stack" id="ts"><h2>Temple</h2>
       <label>Name<input name="name" value="${esc(t.name)}" required></label>
       <fieldset class="pf-status"><legend>Status</legend>
@@ -218,6 +222,7 @@ async function pTemple(box, slug) {
     box.querySelector('#ts').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'save', name: f.name.value, status: f.status.value }, f.querySelector('button')); });
     box.querySelector('#dm').addEventListener('submit', (e) => { e.preventDefault(); call({ act: 'domain_add', host: e.target.host.value }, e.target.querySelector('button')); });
     box.querySelector('#ca').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'custodian_add', name: f.name.value, phone: f.phone.value }, f.querySelector('button')); });
+    box.querySelector('#sup').addEventListener('click', async (e) => { busy(e.target, true); try { const r = await post('/api/platform/temples/' + t.slug, { act: 'support' }); location.hash = r.open; } catch (ex) { toast(ex.message, true); busy(e.target, false); } });
     box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => call({ act: 'domain_remove', host: b.dataset.rm }, b)));
     box.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click', () => call({ act: 'invite', uid: b.dataset.inv }, b)));
     const ib = box.querySelector('.invite-box');

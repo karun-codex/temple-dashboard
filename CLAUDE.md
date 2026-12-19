@@ -98,6 +98,19 @@ Schema changes: add a new numbered step in `migrate()` (`app/core.php`); never e
   registry (`tc-demo-v3:platform`), so logins and data are separate per temple like on the server.
   Sample bookings exist only in the demo temple Mahadeva; Bhagavathi (`devi`, 9000000009) and any
   temple added in the demo console start empty, exactly like a new temple on the live server.
+- **Counter modes** (choice remembered per device, `localStorage tc-cmode`): **Same for all names**
+  (default) = tap offerings once (`cart.shared`), every name with a name or star gets a copy (`sync()`;
+  an empty extra name card is ignored); **Different for each** = per-name offerings as before. Switching
+  to "each" keeps every name's copy; switching back asks before using one name's set for all. Whether
+  the group prints together or split is the usual print choice in Collect (Smart / One slip / Per name).
+- **Support access** (platform owner opens a temple's app to fix a reported problem): console → temple →
+  "Open their dashboard" creates a one-use token (`support_tokens`, schema step 2, 2 minutes) and shows a
+  link page (a POST redirect to another host is blocked by `form-action 'self'`) to
+  `{temple address}/support/{token}`; `support_enter()` (auth.php) signs in as a hidden team member
+  "Platform support" (phone value `support`, cannot sign in, hidden from Team and staff counts) for
+  `SUPPORT_HOURS` = 2. Works on paused temples too. Audit: `support_open` (console) and `support_in`
+  (temple); the custodian sees recent visits in Team; receipts made show "Platform support". The app
+  shows a blue "Support view" bar with End support. Demo: same, in `views/outside.js` / `demo.js`.
 - A new temple (live or demo) gets only `default_settings()` and its custodian: no offerings, deities,
   receipts or expenses. The counter then shows a "No offerings yet" note with an Add offerings button.
 - Levels: platform console (builder only, platform address `/platform`) → temples (own sub-address +
@@ -146,6 +159,9 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Counter "Same for all names" mode (offerings first, then many names); platform support
+  access to any temple's dashboard (one-use link, 2 h, recorded, shown to the custodian); demo routing
+  fix (a hash change ran the router twice).
 - 2026-12-19: Preview shows every level: links map (`#/`), working platform console (add temple,
   addresses, custodian invite, pause), a second empty temple; per-temple demo stores; "No offerings yet"
   note for new temples; live console table gains receipts today and last receipt.

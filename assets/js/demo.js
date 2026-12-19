@@ -89,7 +89,7 @@ function loadReg() {
   persist();
 }
 export function resetDemo() { Object.keys(localStorage).filter(k => k.startsWith(V) || k === 'tc-demo-v2').forEach(k => localStorage.removeItem(k)); reg = null; db = null; host = null; loadReg(); }
-export function temples() { loadReg(); return reg.temples.map(r => { const t = readTemple(r.slug); return { ...r, name: t?.temple.name, name_ml: t?.temple.settings.name_ml, status: t?.temple.status, theme: t?.temple.settings.theme, address: `${r.slug}.${BASE}`, staff: t?.users.filter(u => u.active).map(u => ({ name: u.name, phone: u.phone, role: u.role, ready: !!u.pass })) || [] }; }); }
+export function temples() { loadReg(); return reg.temples.map(r => { const t = readTemple(r.slug); return { ...r, name: t?.temple.name, name_ml: t?.temple.settings.name_ml, status: t?.temple.status, theme: t?.temple.settings.theme, address: `${r.slug}.${BASE}`, staff: t?.users.filter(u => u.active && !isSup(u)).map(u => ({ name: u.name, phone: u.phone, role: u.role, ready: !!u.pass })) || [] }; }); }
 export function setHost(slug) {
   loadReg();
   if (!reg.temples.some(t => t.slug === slug)) return false;
@@ -97,7 +97,8 @@ export function setHost(slug) {
   return true;
 }
 const pub = () => ({ id: db.temple.id, slug: db.temple.slug, name: db.temple.name, status: db.temple.status, settings: db.temple.settings });
-const userOut = (u) => ({ id: u.id, name: u.name, phone: u.phone, role: u.role, active: u.active, invited: u.pass ? 0 : 1, last_login: u.last_login });
+const isSup = (u) => u.phone === 'support'; // hidden "Platform support" member, see app/auth.php
+const userOut = (u) => ({ id: u.id, name: u.name, phone: u.phone, role: u.role, active: u.active, invited: u.pass ? 0 : 1, last_login: u.last_login, support: isSup(u) });
 const me = () => { const u = db.users.find(x => x.id === db.session && x.active); if (!u) fail('Please sign in.', 401); return u; };
 const rank = { custodian: 3, manager: 2, counter: 1 };
 const need = (min) => { const u = me(); if (rank[u.role] < rank[min]) fail('You do not have permission for this.', 403); return u; };
@@ -254,7 +255,7 @@ export async function handle(method, path, body = {}) {
   }
   if (a === 'team') {
     const usr = need('custodian');
-    const list = () => out({ team: [...db.users].sort((x, y) => y.active - x.active || rank[y.role] - rank[x.role]).map(userOut) });
+    const list = () => out({ support_visits: (db.support_visits || []).slice(0, 5).map(at => ({ at })), team: [...db.users].filter(x => !isSup(x)).sort((x, y) => y.active - x.active || rank[y.role] - rank[x.role]).map(userOut) });
     const invite = (x) => { x.invite = tok(); return { invite_url: `${appUrl()}#/t/${host}/invite/${x.invite}`, invite_expires: 'in 72 hours' }; };
     if (method === 'GET') return list();
     if (method === 'POST' && !b) {
@@ -264,10 +265,10 @@ export async function handle(method, path, body = {}) {
       const x = { id: ++db.ids.u, name: body.name, phone: ph, role: body.role || 'counter', active: 1, pass: null, last_login: null };
       db.users.push(x); return out({ user: userOut(x), ...invite(x) });
     }
-    const x = db.users.find(y => y.id === +b); if (!x) fail('Not found.', 404);
+    const x = db.users.find(y => y.id === +b && !isSup(y)); if (!x) fail('Not found.', 404);
     if (c === 'invite') return out({ user: userOut(x), ...invite(x) });
     if (method === 'PUT') {
-      const custodians = db.users.filter(y => y.role === 'custodian' && y.active).length;
+      const custodians = db.users.filter(y => y.role === 'custodian' && y.active && !isSup(y)).length;
       if (x.role === 'custodian' && (body.role !== 'custodian' || body.active === false) && custodians <= 1) fail('The temple needs at least one active custodian.');
       if (x.id === usr.id && body.active === false) fail('You cannot switch off your own login.');
       Object.assign(x, { name: body.name || x.name, role: body.role || x.role, active: body.active === false ? 0 : 1 });
@@ -329,10 +330,10 @@ function platformApi(method, b, c, body) {
     const act = t.receipts.filter(x => x.status === 'active');
     const last = [...t.receipts.map(x => x.created_at), ...t.users.map(u => u.last_login || '')].sort().pop() || '';
     return { id: r.id, slug: r.slug, name: t.temple.name, name_ml: t.temple.settings.name_ml, status: t.temple.status, address: `${r.slug}.${BASE}`, domains: r.domains, created_at: r.created_at,
-      staff: t.users.filter(u => u.active).length, offerings: t.offerings.filter(o => o.active).length,
+      staff: t.users.filter(u => u.active && !isSup(u)).length, support_visits: (t.support_visits || []).slice(0, 5), offerings: t.offerings.filter(o => o.active).length,
       today_n: act.filter(x => x.created_at.startsWith(d)).length, today_amt: act.filter(x => x.created_at.startsWith(d)).reduce((s, x) => s + x.total, 0),
       total_n: act.length, last_active: last, theme: t.temple.settings.theme,
-      custodians: t.users.filter(u => u.role === 'custodian').map(u => ({ id: u.id, name: u.name, phone: u.phone, ready: !!u.pass, active: !!u.active })) };
+      custodians: t.users.filter(u => u.role === 'custodian' && !isSup(u)).map(u => ({ id: u.id, name: u.name, phone: u.phone, ready: !!u.pass, active: !!u.active })) };
   };
   const invite = (slug, t, u) => { u.invite = tok(); save(slug, t); return `${appUrl()}#/t/${slug}/invite/${u.invite}`; };
   if (b === 'temples' && !c && method === 'GET') return { temples: reg.temples.map(stats).reverse(), base: BASE };
@@ -371,6 +372,12 @@ function platformApi(method, b, c, body) {
   if (act === 'invite') {
     const u = t.users.find(x => x.id === +body.uid && x.role === 'custodian'); if (!u) fail('Custodian not found.', 404);
     return { temple: stats(r), invite_url: invite(r.slug, t, u), custodian: { name: u.name, phone: u.phone } };
+  }
+  if (act === 'support') {
+    let u = t.users.find(isSup);
+    if (!u) { u = { id: ++t.ids.u, name: 'Platform support', phone: 'support', role: 'custodian', active: 1, pass: null, last_login: null }; t.users.push(u); }
+    u.active = 1; u.last_login = now(); t.session = u.id; (t.support_visits ||= []).unshift(now());
+    save(r.slug, t); return { temple: stats(r), open: `#/t/${r.slug}/counter` };
   }
   if (act === 'custodian_add') {
     const cname = String(body.name || '').trim(), phone = String(body.phone || '').replace(/\D/g, '').slice(-10);

@@ -18,8 +18,9 @@ export async function render(el) {
     if (b.id === 'add') add();
     if (b.dataset.u) edit(team.find(u => u.id === +b.dataset.u));
   });
-  team = (await get('/api/team')).team;
+  const r = await get('/api/team'); team = r.team;
   draw();
+  if (r.support_visits?.length) $('#list', root).insertAdjacentHTML('afterend', `<p class="note small" style="margin-top:12px"><strong>Platform support</strong> opened this app to help: ${r.support_visits.map(v => esc(niceDate(v.at.slice(0, 10)) + ' ' + v.at.slice(11, 16))).join(', ')}.</p>`);
 }
 function draw() {
   $('#list', root).innerHTML = `<div class="list">${team.map(u => `<button class="li" type="button" data-u="${u.id}" style="grid-template-columns:auto 1fr auto">

@@ -1,6 +1,6 @@
 // The counter: puja date → names and stars → offerings → collect → slip.
 import { state, get, post } from '../api.js';
-import { $, $$, esc, money, rupees, icon, sheet, toast, busy, can, today, addDays, niceDate, isTouch } from '../ui.js';
+import { $, $$, esc, money, rupees, icon, sheet, toast, busy, can, today, addDays, niceDate, isTouch, confirmSheet } from '../ui.js';
 import { t, STARS, starLabel, findStars, offName, lang } from '../i18n.js';
 import { loadOfferings } from '../shell.js';
 import { printReceipt, slipCount, receiptText, waLink, qrSvg, upiLink, openWhatsApp } from '../print.js';
@@ -9,10 +9,15 @@ const KEY = 'tc-cart-' + location.host;
 let cart, root, q = '', recallTimer, keyHandler;
 
 const newPerson = () => ({ key: Math.random().toString(36).slice(2, 9), name: '', star: 0, items: [] });
-function fresh() { return { date: today(), phone: '', people: [newPerson()], active: 0 }; }
+// Two ways to fill a booking: 'all' = pick offerings once, every name gets them (groups and families);
+// 'each' = every name has its own offerings. The choice is remembered on this device.
+const modePref = () => { try { return localStorage.getItem('tc-cmode') === 'each' ? 'each' : 'all'; } catch (e) { return 'all'; } };
+function fresh() { return { date: today(), phone: '', people: [newPerson()], active: 0, mode: modePref(), shared: [] }; }
+const eligible = (p) => !!(p.name.trim() || p.star || cart.people.length === 1);
+function sync() { if (cart.mode === 'all') cart.people.forEach(p => { p.items = eligible(p) ? cart.shared.map(i => ({ ...i })) : []; }); }
 function save() { try { sessionStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} }
 function load() {
-  try { const c = JSON.parse(sessionStorage.getItem(KEY)); if (c?.people?.length) { if (c.date < today()) c.date = today(); return c; } } catch (e) {}
+  try { const c = JSON.parse(sessionStorage.getItem(KEY)); if (c?.people?.length) { if (c.date < today()) c.date = today(); c.mode ||= 'each'; c.shared ||= []; return c; } } catch (e) {}
   return fresh();
 }
 const P = () => cart.people[cart.active];
@@ -34,6 +39,8 @@ export async function render(el) {
         <div class="search">${icon('whatsapp')}<input id="cphone" type="tel" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${esc(t('Phone'))} (${esc(t('optional'))})" value="${esc(cart.phone)}"></div>
         <div class="recall" id="recall" aria-live="polite"></div>
       </div>
+      <div class="seg c-mode" role="group" aria-label="How to add offerings" id="cmode"></div>
+      <div id="shared"></div>
       <div id="people" class="stack" style="gap:10px"></div>
       <button class="btn block" type="button" id="addp2">${icon('plus')} ${esc(t('Add another name'))}</button>
       <div class="c-cartfoot">
@@ -52,7 +59,7 @@ export async function render(el) {
     <button class="btn" type="button" id="addp" aria-label="${esc(t('Add another name'))}">${icon('plus')}<span>${esc(t('Name'))}</span></button>
     <button class="btn primary" type="button" id="collect"><span class="l"><span class="sum" id="tot"></span><span class="cnt" id="cnt"></span></span><span class="go">${esc(t('Collect'))} →</span></button>
   </div>`;
-  drawDates(); drawPeople(); drawTiles(); drawTotals();
+  drawDates(); drawMode(); drawShared(); drawPeople(); drawTiles(); drawTotals();
   wire();
   focusName();
 }
@@ -75,6 +82,26 @@ function drawDates() {
   $('#pdl', root).innerHTML = `${esc(t('Puja date'))} · <b>${esc(niceDate(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>`;
 }
 
+function drawMode() {
+  const m = cart.mode;
+  $('#cmode', root).innerHTML = `<button type="button" data-mode="all" aria-pressed="${m === 'all'}">${esc(t('Same for all names'))}</button><button type="button" data-mode="each" aria-pressed="${m === 'each'}">${esc(t('Different for each'))}</button>`;
+  root.querySelector('.counter')?.classList.toggle('mode-all', m === 'all');
+}
+function namedCount() { return cart.people.filter(p => p.items.length).length; }
+function drawShared() {
+  const box = $('#shared', root);
+  if (cart.mode !== 'all') { box.innerHTML = ''; return; }
+  const n = namedCount(), each = cart.shared.reduce((a, i) => a + i.qty * i.price, 0);
+  const items = cart.shared.map((it, j) => `<div class="p-item"><span class="nm">${esc(it.name_ml || it.name)}${it.name_ml ? `<small>${esc(it.name)}</small>` : ''}${it.print_mode === 'separate' ? `<small style="color:var(--accent)">${esc(t('Own slip'))}</small>` : ''}</span>
+    <span class="stepper"><button type="button" data-sdec="${j}" aria-label="One less ${esc(it.name)}">−</button><span aria-label="Quantity">${it.qty}</span><button type="button" data-sinc="${j}" aria-label="One more ${esc(it.name)}">+</button></span>
+    <span class="amt">${esc(money(it.qty * it.price))}</span></div>`).join('');
+  box.innerHTML = `<section class="shared-card" aria-label="${esc(t('For every name'))}">
+    <p class="eyebrow">${esc(t('For every name'))}</p>
+    ${items ? `<div class="p-items">${items}</div><p class="shared-sum"><span>${esc(money(each))} × ${n} ${esc(t('names'))}</span><strong>${esc(money(each * n))}</strong></p>`
+      : `<p class="muted small">${esc(t('Tap offerings once. Every name you add gets them.'))}</p>`}
+  </section>`;
+}
+
 function drawPeople() {
   const box = $('#people', root);
   box.innerHTML = cart.people.map((p, i) => {
@@ -90,8 +117,8 @@ function drawPeople() {
       <button class="star-btn ${p.star ? 'set' : ''}" type="button" data-star="${i}">
         ${p.star ? `<span><span class="ml" lang="ml">${esc(STARS[p.star][0])}</span> <span class="en">${esc(STARS[p.star][1])}</span></span>` : `<span class="muted">${esc(t('Choose star'))}${lang() === 'ml' ? ' <span class="en">Star</span>' : ''}</span>`}
         <span class="muted small">${p.star ? 'Change' : '⌄'}</span></button>
-      ${items ? `<div class="p-items">${items}</div>` : (active ? `<p class="muted small" style="padding:0 4px">Tap offerings to add them for ${esc(p.name || 'this name')}.</p>` : '')}
-      ${!active ? `<button class="btn small ghost" type="button" data-activate="${i}" style="justify-self:start">Add offerings for ${esc(p.name || 'name ' + (i + 1))}</button>` : ''}
+      ${cart.mode === 'all' ? '' : items ? `<div class="p-items">${items}</div>` : (active ? `<p class="muted small" style="padding:0 4px">Tap offerings to add them for ${esc(p.name || 'this name')}.</p>` : '')}
+      ${!active && cart.mode !== 'all' ? `<button class="btn small ghost" type="button" data-activate="${i}" style="justify-self:start">Add offerings for ${esc(p.name || 'name ' + (i + 1))}</button>` : ''}
     </article>`;
   }).join('');
 }
@@ -103,10 +130,11 @@ function visibleOfferings() {
   return list;
 }
 function drawTiles() {
-  const p = P();
-  $('#offhead', root).innerHTML = `${esc(t('Offerings for'))} <b>${esc(p.name || `${t('Name')} ${cart.active + 1}`)}</b>`;
+  const p = P(), all = cart.mode === 'all';
+  $('#offhead', root).innerHTML = all ? `${esc(t('Offerings for'))} <b>${esc(t('all names'))}</b>${cart.people.length > 1 ? ` <span class="muted">(${namedCount()})</span>` : ''}` : `${esc(t('Offerings for'))} <b>${esc(p.name || `${t('Name')} ${cart.active + 1}`)}</b>`;
   const list = visibleOfferings();
-  const qty = (o) => p.items.find(i => i.offering_id === o.id)?.qty || 0;
+  const src = all ? cart.shared : p.items;
+  const qty = (o) => src.find(i => i.offering_id === o.id)?.qty || 0;
   $('#tiles', root).innerHTML = list.map(o => {
     const n = qty(o);
     return `<button class="tile ${n ? 'on' : ''}" type="button" data-off="${o.id}" aria-label="${esc(o.name)}, ${esc(money(o.price))}${n ? ', ' + n + ' added' : ''}">
@@ -125,10 +153,23 @@ function drawTotals() {
   $('#tot', root).textContent = money(total()); $('#tot2', root).textContent = money(total());
   $('#collect', root).disabled = !n; $('#collect2', root).disabled = !n;
 }
-function refresh(people = true) { if (people) drawPeople(); drawTiles(); drawTotals(); save(); }
+function refresh(people = true) { sync(); drawMode(); drawShared(); if (people) drawPeople(); drawTiles(); drawTotals(); save(); }
+function setMode(m) {
+  if (m === cart.mode) return;
+  const apply = (shared) => { cart.mode = m; if (shared) cart.shared = shared; try { localStorage.setItem('tc-cmode', m); } catch (e) {} refresh(); };
+  if (m === 'each') return apply(); // every name keeps the offerings it has now
+  const withItems = cart.people.filter(p => p.items.length);
+  const base = (P().items.length ? P() : withItems[0])?.items || [];
+  const sig = (p) => JSON.stringify(p.items.map(i => [i.offering_id, i.name, i.qty]));
+  if (withItems.length > 1 && withItems.some(p => sig(p) !== sig(withItems[0]))) {
+    confirmSheet({ title: t('Same for all names'), message: `The names have different offerings now. Use the offerings of ${P().name || 'this name'} for every name?`, ok: 'Use for all' }).then(ok => ok && apply(base.map(i => ({ ...i }))));
+    return;
+  }
+  apply(base.map(i => ({ ...i })));
+}
 
 function addOffering(o, custom = null) {
-  const p = P();
+  const p = cart.mode === 'all' ? { items: cart.shared } : P();
   const ex = custom ? p.items.find(i => !i.offering_id && i.name === custom.name && i.price === custom.price) : p.items.find(i => i.offering_id === o.id);
   if (ex) ex.qty = Math.min(999, ex.qty + 1);
   else p.items.push(custom ? { offering_id: null, name: custom.name, name_ml: '', price: custom.price, qty: 1, print_mode: custom.print_mode } : { offering_id: o.id, name: o.name, name_ml: o.name_ml, price: o.price, qty: 1, print_mode: o.print_mode });
@@ -149,6 +190,12 @@ function wire() {
     const b = e.target.closest('button, [data-date]');
     if (!b) return;
     if (b.dataset.date) { cart.date = b.dataset.date; drawDates(); save(); return; }
+    if (b.dataset.mode) return setMode(b.dataset.mode);
+    if (b.dataset.sinc !== undefined || b.dataset.sdec !== undefined) {
+      const j = +(b.dataset.sinc ?? b.dataset.sdec); const it = cart.shared[j];
+      it.qty += b.dataset.sinc !== undefined ? 1 : -1; if (it.qty <= 0) cart.shared.splice(j, 1);
+      refresh(); return;
+    }
     if (b.dataset.off) { const o = state.offerings.find(x => x.id === +b.dataset.off); if (o) addOffering(o); return; }
     if (b.id === 'custom') return customSheet();
     if (b.dataset.star !== undefined) { cart.active = +b.dataset.star; refresh(); return starSheet(cart.active); }
@@ -177,7 +224,12 @@ function wire() {
   });
   root.addEventListener('input', (e) => {
     const n = e.target.dataset?.name;
-    if (n !== undefined) { cart.people[+n].name = e.target.value; $('#offhead b', root).textContent = e.target.value || `${t('Name')} ${+n + 1}`; save(); }
+    if (n !== undefined) {
+      cart.people[+n].name = e.target.value;
+      if (cart.mode === 'all') { sync(); drawShared(); drawTiles(); drawTotals(); }
+      else $('#offhead b', root).textContent = e.target.value || `${t('Name')} ${+n + 1}`;
+      save();
+    }
     if (e.target.id === 'osearch') { q = e.target.value; drawTiles(); }
     if (e.target.id === 'cphone') { cart.phone = e.target.value; save(); clearTimeout(recallTimer); recallTimer = setTimeout(recall, 350); }
     if (e.target.type === 'date' && e.target.value) { cart.date = e.target.value < today() ? today() : e.target.value; drawDates(); save(); }
@@ -226,7 +278,10 @@ function starSheet(i) {
   draw();
   const pick = (n) => {
     p.star = n; d.close(); refresh();
-    if (!isTouch()) $('#osearch', root)?.focus();
+    if (isTouch()) return;
+    // Group entry: offerings are already chosen, so go straight to the next name.
+    if (cart.mode === 'all' && cart.shared.length && i === cart.people.length - 1 && p.name.trim()) addPerson();
+    else $('#osearch', root)?.focus();
   };
   sq.addEventListener('input', draw);
   sq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const f = findStars(sq.value)[0]; if (f) pick(f); } });

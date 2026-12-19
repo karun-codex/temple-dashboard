@@ -42,6 +42,7 @@ if (!$t) {
     exit;
 }
 
+if (preg_match('#^/support/([A-Za-z0-9_-]{20,80})$#', $path, $m)) support_enter($t, $m[1]);
 if (str_starts_with($path, '/api/')) { require __DIR__ . '/app/api.php'; api_route($method, $path); }
 if (preg_match('#^/r/([A-Za-z0-9_-]{8,40})$#', $path, $m)) { require __DIR__ . '/app/receipts.php'; require __DIR__ . '/app/views/receipt.php'; exit; }
 if ($path === '/manifest.webmanifest') { require __DIR__ . '/app/views/manifest.php'; exit; }

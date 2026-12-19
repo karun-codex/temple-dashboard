@@ -35,8 +35,8 @@ export async function boot() {
   Object.assign(state, b);
   applyTheme();
   if ('serviceWorker' in navigator && !state.demo && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
-  window.addEventListener('popstate', route);
-  if (state.demo) window.addEventListener('hashchange', route);
+  // Demo addresses live in the hash; a hash change fires both events, so listen to only one.
+  window.addEventListener(state.demo ? 'hashchange' : 'popstate', route);
   window.addEventListener('signed-out', () => { toast('Please sign in again.', true); route(); });
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[data-link]');
@@ -63,15 +63,18 @@ export function go(path, replace = false) {
   route();
 }
 
+let routeSeq = 0;
 async function route() {
+  const seq = ++routeSeq; // a newer navigation wins; slower pages that finish later are dropped
   const { path: p0, search, host } = curPath();
   const path = p0.replace(/\/+$/, '') || '/';
   if (state.demo) {
     // Preview only: the links map and the platform console live outside any temple.
-    if (!host) { if (current?.destroy) current.destroy(); current = null; state.outside = true; const m = await import('./views/outside.js'); return m.render($('#app'), { path, go }); }
+    if (!host) { if (current?.destroy) current.destroy(); current = null; state.outside = true; const m = await import('./views/outside.js'); if (seq !== routeSeq) return; return m.render($('#app'), { path, go }); }
     if (host !== state.host || state.outside) {
-      state.outside = false;
       const d = await import('./demo.js');
+      if (seq !== routeSeq) return;
+      state.outside = false;
       if (!d.setHost(host)) { location.hash = '#/'; return; }
       Object.assign(state, d.boot(), { offerings: null, deities: null }); $('#app').innerHTML = '';
     }
@@ -81,7 +84,7 @@ async function route() {
   if (inv) return renderInvite(inv[1]);
   const pub = state.demo && path.match(/^\/r\/([A-Za-z0-9_-]+)$/);
   if (pub) return renderDemoReceipt(pub[1]);
-  if (state.temple.status !== 'active') return renderPaused();
+  if (state.temple.status !== 'active' && !state.user?.support) return renderPaused();
   if (!state.user) return renderLogin();
   let id = path.split('/')[1] || 'counter';
   if (!VIEWS[id]) id = 'counter';
@@ -94,6 +97,7 @@ async function route() {
   // A fresh element per page, so listeners from the last page never pile up.
   const old = $('#view'); const view = old.cloneNode(false); old.replaceWith(view);
   const mod = await VIEWS[id]();
+  if (seq !== routeSeq) return;
   current = mod;
   try { await mod.render(view, { go, path, search }); }
   catch (e) { view.innerHTML = `<div class="empty"><p>${esc(e.message || 'Could not load this page.')}</p><a class="btn" href="${esc(location.pathname)}">Try again</a></div>`; }
@@ -109,7 +113,7 @@ function logo(cls = '') {
 export function renderFrame() {
   const s = state.temple.settings;
   const items = NAV.filter(n => !n.min || can(n.min));
-  $('#app').innerHTML = `<div class="frame">
+  $('#app').innerHTML = `${state.user.support ? `<div class="support-bar" role="status"><span><b>Support view</b> · signed in to ${esc(state.temple.name)} as Platform support. Everything you do here is recorded${state.temple.status !== 'active' ? ' · this temple is paused for its staff' : ''}.</span><button class="btn small" type="button" id="endsup">End support</button></div>` : ''}<div class="frame${state.user.support ? ' has-support' : ''}">
     <header class="topbar">
       <a class="brandmark" href="/counter" data-link>${logo()}<span class="t"><strong>${esc(s.short || state.temple.name)}</strong><span lang="ml">${esc(s.name_ml || s.caption || '')}</span></span></a>
       <div class="top-actions">
@@ -124,6 +128,7 @@ export function renderFrame() {
     <main id="view" tabindex="-1"></main>
   </div>`;
   $('#who').addEventListener('click', accountSheet);
+  $('#endsup')?.addEventListener('click', endSupport);
 }
 function markNav(id) {
   const extra = NAV.find(n => n.id === id)?.extra || id === 'more';
@@ -133,8 +138,19 @@ function markNav(id) {
   });
 }
 
+async function endSupport() {
+  try { await post('/api/logout'); } catch (e) {}
+  state.user = null; state.csrf = null; state.offerings = null;
+  if (state.demo) { location.hash = '#/platform/t/' + state.host; return; }
+  $('#app').innerHTML = '<main class="plain-card"><span class="lamp" aria-hidden="true"></span><h1>Support session ended</h1><p class="muted">You can close this tab.</p></main>';
+}
 function accountSheet() {
   const u = state.user;
+  if (u.support) {
+    const d = sheet({ title: 'Platform support', body: '<p class="muted">You opened this temple from the platform console. The session ends by itself after 2 hours.</p>', foot: '<button class="btn danger" type="button" id="so">End support</button>' });
+    d.querySelector('#so').addEventListener('click', () => { d.close(); endSupport(); });
+    return;
+  }
   const role = { custodian: 'Custodian', manager: 'Manager', counter: 'Counter staff' }[u.role];
   const d = sheet({
     title: u.name,

@@ -83,6 +83,10 @@ function migrate(PDO $pdo): void {
             "CREATE TABLE audit (id $pk, temple_id $id, user_id $id, action VARCHAR(40) NOT NULL, ref VARCHAR(120), at DATETIME NOT NULL, ip VARCHAR(45))$eng",
             "CREATE INDEX au_t ON audit (temple_id, at)",
         ],
+        // Support access: one-use, 2-minute tokens that open a temple's app from the platform console.
+        2 => [
+            "CREATE TABLE support_tokens (id VARCHAR(64) PRIMARY KEY, temple_id $id NOT NULL, admin_id $id NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME)$eng",
+        ],
     ];
     foreach ($steps as $v => $sqls) {
         if ($v <= $ver) continue;

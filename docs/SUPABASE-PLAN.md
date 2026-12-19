@@ -155,6 +155,10 @@ Each step is pushed to `main` and appears on the Vercel link; the demo stays ava
 
 ## 9. Decisions for the owner
 
+**Decided 2026-12-19 (owner accepted the recommendations):** hot window 3 months; older receipt
+links show "Please contact the temple office"; pilot of up to 8 temples on the Free plan; product
+domain after the pilot.
+
 1. **Hot window:** keep 3 months of receipts in the database (recommended), or another length?
 2. **Old receipt links:** stop working after the hot window ("contact the temple"), or keep a
    small token table so they always open (more space)?

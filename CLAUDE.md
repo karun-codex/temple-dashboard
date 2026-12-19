@@ -155,8 +155,18 @@ plan a VPS (see docs/PLAN.md §9).
   the owner imported the repo in Vercel (Hobby plan, team karun-codex, 2026-12-19). Live demo:
   https://temple-dashboard-rosy.vercel.app/ (redeploys on every push to `main`). The PHP backend does
   not run there.
-- **Next:** move the backend to Supabase per `docs/SUPABASE-PLAN.md` (waiting for the owner's
-  answers in §9 and the Supabase project).
+- **Next:** move the backend to Supabase per `docs/SUPABASE-PLAN.md` (owner accepted §9: 3-month hot
+  window, old links show "contact the temple", pilot up to 8 temples on Free, domain later). Waiting for
+  the Supabase project (owner creates it with Google sign-in, Mumbai region).
+- **Supabase step 1 done (schema):** `supabase/migrations/0001_init.sql` = tables, RLS on every table,
+  receipts only through `create_receipt` / `cancel_receipt` / `mark_paid` (numbering + daily totals in
+  one transaction), reports from `day_counts` / `day_money` (counter staff see only their own), anon key
+  can only call `temple_by_host`, `receipt_public`, `receipt_verify`; archive functions for service_role
+  only and refuse the last 3 months. `supabase/tests/run-local.sh` runs it on a throw-away local Postgres
+  with `00_local_shim.sql` (stand-in for Supabase roles/auth, never run on Supabase) and
+  `10_security.sql` (cross-temple isolation, anon, numbering, totals, cancel, paid, paused temple,
+  support, settings secrets, last custodian, archive guard): all pass. In plpgsql/SQL functions,
+  qualify columns that share a name with a parameter (`temple_by_host.host`, `day_counts.basis`).
 - Not deployed to a server yet; the product domain is not chosen yet (`templecounter.in` in the demo is
   only an example). Owner plans Vercel or Netlify later: neither runs this PHP + MySQL backend as is
   (Netlify has no PHP; Vercel only through a community runtime with no lasting files). Before moving,
@@ -166,6 +176,8 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Supabase schema + security rules (`supabase/`), tested on local Postgres; §9 decisions
+  recorded in the plan. Nothing created in Supabase yet.
 - 2026-12-19: docs/SUPABASE-PLAN.md: plan to move the backend to Supabase (Auth per temple, RLS,
   compact receipts, monthly gzip archives, free-plan limits); nothing created in Supabase yet.
 - 2026-12-19: Live demo on Vercel: https://temple-dashboard-rosy.vercel.app/

@@ -180,7 +180,24 @@ plan a VPS (see docs/PLAN.md §9).
   only to the signed-in admin, audit `support_in` shown to the custodian. Pictures: shrunk in the browser
   and stored in settings for now (Storage bucket later). Online payments (Razorpay) not wired yet.
   `0002_offering_guard.sql`: removing a whole temple is no longer blocked by the used-offering rule.
-- **Local full-stack test:** `supabase/tests/local-server.js` (stand-in for Supabase's gateway + Vercel,
+- **Email, forgot password, contacts (2026-12-19):** `0003_staff_email.sql` (owner must run it in the SQL Editor)
+  adds `profiles.email` (optional, unique per temple) and `invite_tokens.created_at`. Login box takes a phone
+  number or an email (email → `api/sb.js` `login_email`, which signs in with the synthetic address). **Forgot
+  password?** on the login screen → `forgot` (same answer whatever is typed; only a login with a saved email gets
+  a 2 h "Set a new password" link; one email per 10 min; nothing happens while mail is off). Mail: Vercel env
+  `BREVO_API_KEY` (free Brevo, 300/day) or `RESEND_API_KEY`, plus `MAIL_FROM` (a verified sender) and optional
+  `MAIL_FROM_NAME`; `?op=status` shows `mail_ready`. Invites are also emailed when the person has an email.
+  Account sheet: "My phone number and email" (`me_contact`, needs the current password; a new phone = new login,
+  same password). Team: custodian edits a member's phone/email (`team_contact`). Console: custodian email,
+  **Edit** (`custodian_edit`), **Remove** (`custodian_remove`: profile inactive, tokens deleted, password
+  rotated), "Password reset link", and **Delete this temple** (`temple_delete`, type the sub-address; deletes
+  the temple, then its Auth users).
+- **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
+  `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
+  box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
+- **Local full-stack test:** `bash supabase/tests/local-stack.sh` starts everything (all migrations, a local
+  owner owner@example.com / owner-pass-123, local only; mail goes to a catcher at `/_mail`), `... stop` removes it.
+  `supabase/tests/local-server.js` (stand-in for Supabase's gateway + Vercel,
   fake local keys) with Docker GoTrue v2.170 + PostgREST v12.2 on local Postgres; `e2e-local.js` runs the
   whole flow in Chromium (console, new temple, invite, custodian, offerings, receipts, reports, team,
   devotee page, second temple kept apart, pause, support, all screens at 390/768/1024/1309/1440): all pass.
@@ -202,6 +219,9 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Forgot password (email link), sign in with email, staff/custodian email + phone change,
+  console custodian Edit/Remove and Delete temple, Manglish typing in Malayalam boxes, email sending through
+  Brevo or Resend (free). Team row edit fixed for live ids. 0003 SQL. Local test script `local-stack.sh`.
 - 2026-12-19: Dummy demo (sample temples and logins) taken off the live site; root is a plain page.
   Supabase holds no dummy data (all tests ran on a local copy).
 - 2026-12-19: Live app on Supabase: /t/{slug} temple app, /platform console, staff login, invites, support

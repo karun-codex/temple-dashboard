@@ -44,6 +44,7 @@ export async function boot() {
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault(); go(a.getAttribute('href'));
   });
+  import('./manglish.js').then(m => m.attach()).catch(() => {});
   route();
 }
 
@@ -171,6 +172,12 @@ function accountSheet() {
   const d = sheet({
     title: u.name,
     body: `<div class="stack"><p class="muted">${esc(role)} · ${esc(u.phone)}</p>
+      ${state.sb ? `<form class="stack" id="ctf"><p><strong>My phone number and email</strong></p>
+        <p class="muted small">You sign in with this phone number, or with the email. The email also gets your “Forgot password” links.</p>
+        <label>Mobile number<input name="phone" type="tel" inputmode="numeric" maxlength="14" required value="${esc(u.phone)}"></label>
+        <label>Email <span class="hint">optional</span><input name="email" type="email" autocapitalize="off" spellcheck="false" value="${esc(u.email || '')}" placeholder="name@example.com"></label>
+        <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+        <button class="btn">Save phone and email</button></form>` : ''}
       <form class="stack" id="pwf"><p><strong>Change password</strong></p>
         <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
         <label>New password <span class="hint">8 or more characters</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
@@ -183,10 +190,37 @@ function accountSheet() {
     try { await post('/api/me/password', { current: f.current.value, password: f.password.value }); toast('Password changed.'); d.close(); }
     catch (err) { toast(err.message, true); } finally { busy(b, false); }
   });
+  d.querySelector('#ctf')?.addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target; const b = f.querySelector('button');
+    busy(b, true);
+    try { const r = await post('/api/me/contact', { current: f.current.value, phone: f.phone.value, email: f.email.value }); state.user = r.user; toast('Saved. Use the new number from your next sign-in.'); d.close(); }
+    catch (err) { toast(err.message, true); } finally { busy(b, false); }
+  });
   d.querySelector('#so').addEventListener('click', async () => {
     try { await post('/api/logout'); } catch (e) {}
     state.user = null; state.csrf = null; state.offerings = null; d.close(); go('/', true);
   });
+}
+
+function forgotSheet(who = '') {
+  const d = sheet({ title: t('Forgot password?'), body: `<form class="stack" id="fpf">
+      <p class="muted">If an email is saved for your login, we will email you a link to set a new password (valid 2 hours).</p>
+      <label>${esc(t('Phone number or email'))}<input name="who" type="text" inputmode="email" autocapitalize="off" spellcheck="false" required value="${esc(who)}"></label>
+      <div class="note small"><strong>No email saved?</strong> Staff: ask your temple custodian for a new password link (Team → your name). Custodian: ask the platform owner for a new link.</div>
+      <p class="note ok hidden" id="fpok" role="status"></p></form>`,
+    foot: '<button class="btn primary block" type="button" id="fps">Send the link</button>' });
+  const f = d.querySelector('#fpf'), b = d.querySelector('#fps');
+  const send = async () => {
+    if (!f.reportValidity()) return; busy(b, true);
+    try {
+      if (state.demo) throw new Error('In the demo no email is sent.');
+      const r = await post('/api/forgot', { who: f.who.value });
+      const ok = d.querySelector('#fpok'); ok.classList.remove('hidden');
+      ok.textContent = r.mail_ready ? 'If an email is saved for this login, the link is on its way. Please check the inbox and the spam folder.' : 'Email is not switched on for this app yet. Please ask your custodian or the platform owner for a new link.';
+      b.remove();
+    } catch (e) { toast(e.message, true); busy(b, false); }
+  };
+  b.addEventListener('click', send); f.addEventListener('submit', (e) => { e.preventDefault(); send(); });
 }
 
 function loginHero() {
@@ -207,15 +241,17 @@ function renderLogin() {
     <form class="login-form" id="lf" novalidate>
       <h2>${esc(t('Sign in'))}</h2>
       <p class="muted small">Staff of this temple only. Your custodian adds you to the team.</p>
-      <label>${esc(t('Phone number'))}<input name="phone" type="tel" inputmode="numeric" autocomplete="username" required maxlength="14" placeholder="98xxxxxxxx"></label>
+      <label>${esc(t(state.sb ? 'Phone number or email' : 'Phone number'))}<input name="phone" ${state.sb ? 'type="text" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="254"' : 'type="tel" inputmode="numeric" maxlength="14"'} autocomplete="username" required placeholder="98xxxxxxxx"></label>
       <label>${esc(t('Password'))}<span class="pw-wrap"><input name="password" type="password" autocomplete="current-password" required><button class="icon-btn" type="button" id="pwt" aria-label="Show password">${icon('eye')}</button></span></label>
       <p class="note bad hidden" id="lerr" role="alert"></p>
       <button class="btn primary big block">${esc(t('Sign in'))}</button>
+      <button class="btn ghost block" type="button" id="fpw">${esc(t('Forgot password?'))}</button>
       ${state.demo ? `<p class="note small"><strong>Demo logins for this temple</strong> (password <b>temple123</b>): ${state.demo_logins.map(l => `<b>${esc(l.phone)}</b> ${esc({ custodian: 'custodian', manager: 'manager', counter: 'counter staff' }[l.role])}`).join(' · ') || 'none yet: open the invite link from the platform console'}. Staff of other temples cannot sign in here.</p>` : ''}
       <p class="login-foot">${esc(state.temple.settings.phone ? 'Temple office: ' + state.temple.settings.phone : '')}</p>
     </form></div>`;
   const f = $('#lf');
   $('#pwt').addEventListener('click', () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; });
+  $('#fpw').addEventListener('click', () => forgotSheet(f.phone.value));
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('#lerr'); err.classList.add('hidden');

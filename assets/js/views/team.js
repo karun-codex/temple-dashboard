@@ -16,7 +16,7 @@ export async function render(el) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'add') add();
-    if (b.dataset.u) edit(team.find(u => u.id === +b.dataset.u));
+    if (b.dataset.u) edit(team.find(u => String(u.id) === b.dataset.u));
   });
   const r = await get('/api/team'); team = r.team;
   draw();
@@ -26,13 +26,13 @@ function draw() {
   $('#list', root).innerHTML = `<div class="list">${team.map(u => `<button class="li" type="button" data-u="${u.id}" style="grid-template-columns:auto 1fr auto">
     <span class="who" style="grid-row:1/span 2;${u.active ? '' : 'background:var(--line-2)'}" aria-hidden="true">${esc(initials(u.name))}</span>
     <span class="t1" style="grid-column:2">${esc(u.name)}${u.id === state.user.id ? ' <span class="muted small">(you)</span>' : ''}</span>
-    <span class="t2" style="grid-column:2">${esc(u.phone)} · ${ROLE[u.role][0]}${u.last_login ? ' · last in ' + esc(niceDate(u.last_login)) : ''}</span>
+    <span class="t2" style="grid-column:2">${esc(u.phone)}${u.email ? ' · ' + esc(u.email) : ''} · ${ROLE[u.role][0]}${u.last_login ? ' · last in ' + esc(niceDate(u.last_login)) : ''}</span>
     <span class="r" style="grid-column:3">${!u.active ? '<span class="pill bad">Switched off</span>' : u.invited ? '<span class="pill warn">Invite not used</span>' : '<span class="pill ok">Active</span>'}</span></button>`).join('')}</div>`;
 }
 
 function inviteBox(r) {
   const msg = `Namaskaram ${r.user.name}, you have been added to ${state.temple.name}'s temple counter as ${ROLE[r.user.role][0]}. Open this link to set your password (valid until ${r.invite_expires}):\n${r.invite_url}`;
-  return { html: `<div class="note ok stack" style="gap:8px"><p><strong>Invite link for ${esc(r.user.name)}</strong></p><p class="mono break small">${esc(r.invite_url)}</p><p class="small muted">One use, valid 72 hours. After that they sign in with their phone number and password.</p>
+  return { html: `<div class="note ok stack" style="gap:8px"><p><strong>Invite link for ${esc(r.user.name)}</strong></p><p class="mono break small">${esc(r.invite_url)}</p><p class="small muted">One use, valid 72 hours. After that they sign in with their phone number and password.${r.emailed ? ` Also emailed to <b>${esc(r.email)}</b>.` : ''}</p>
     <div class="row"><button class="btn primary" type="button" data-wa>${icon('whatsapp')} Send on WhatsApp</button><button class="btn" type="button" data-copy>${icon('link')} Copy</button></div></div>`, msg };
 }
 function wireInvite(d, r, msg) {
@@ -48,6 +48,7 @@ function add() {
     title: t('Add person'),
     body: `<form class="stack" id="tf"><label>Name<input name="name" required maxlength="120" autocomplete="off"></label>
       <label>Mobile number <span class="hint">they sign in with this</span><input name="phone" type="tel" inputmode="numeric" required maxlength="14" placeholder="98xxxxxxxx"></label>
+      <label>Email <span class="hint">optional · for “Forgot password” and email sign-in</span><input name="email" type="email" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="name@example.com"></label>
       ${roleSeg('counter')}<div id="inv"></div></form>`,
     foot: `<button class="btn primary block" type="button" id="sv">Add and get invite link</button>`,
   });
@@ -56,7 +57,7 @@ function add() {
     if (!f.reportValidity()) return;
     const b = d.querySelector('#sv'); busy(b, true);
     try {
-      const r = await post('/api/team', { name: f.name.value, phone: f.phone.value, role: f.role.value });
+      const r = await post('/api/team', { name: f.name.value, phone: f.phone.value, email: f.email.value, role: f.role.value });
       team.push(r.user); draw();
       const { html, msg } = inviteBox(r);
       d.querySelector('.sheet-body').innerHTML = html;
@@ -71,14 +72,17 @@ function edit(u) {
   const me = u.id === state.user.id;
   const d = sheet({
     title: u.name,
-    body: `<form class="stack" id="tf"><p class="muted">${esc(u.phone)}</p><label>Name<input name="name" required value="${esc(u.name)}"></label>${roleSeg(u.role)}
+    body: `<form class="stack" id="tf"><label>Name<input name="name" required value="${esc(u.name)}"></label>
+      <div class="grid2"><label>Mobile number <span class="hint">their login</span><input name="phone" type="tel" inputmode="numeric" maxlength="14" required value="${esc(u.phone)}"></label>
+      <label>Email <span class="hint">optional</span><input name="email" type="email" autocapitalize="off" spellcheck="false" maxlength="254" value="${esc(u.email || '')}"></label></div>${roleSeg(u.role)}
       ${!me ? `<label class="check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> <span>Can sign in</span></label>` : ''}
       <div id="inv"></div></form>`,
     foot: `<button class="btn" type="button" id="inv-b">${icon('link')} ${u.invited ? 'New invite link' : 'Password reset link'}</button><button class="btn primary" type="button" id="sv">${esc(t('Save'))}</button>`,
   });
   const f = d.querySelector('#tf');
   d.querySelector('#sv').addEventListener('click', async () => {
-    try { const r = await put('/api/team/' + u.id, { name: f.name.value, role: f.role.value, active: me ? true : f.active.checked }); team = r.team; draw(); d.close(); toast(t('Saved')); }
+    try { const changed = f.phone.value.replace(/\D/g, '').slice(-10) !== u.phone || f.email.value.trim().toLowerCase() !== (u.email || '');
+      const r = await put('/api/team/' + u.id, { name: f.name.value, role: f.role.value, active: me ? true : f.active.checked, ...(changed ? { phone: f.phone.value, email: f.email.value } : {}) }); team = r.team; draw(); d.close(); toast(t('Saved')); }
     catch (e) { toast(e.message, true); }
   });
   d.querySelector('#inv-b').addEventListener('click', async () => {

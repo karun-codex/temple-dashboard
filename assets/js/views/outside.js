@@ -176,6 +176,7 @@ function addTemple() {
       <label>Sub-address <span class="hint">small letters, numbers, dashes</span><span class="row nowrap"><input name="slug" required placeholder="krishna" autocapitalize="off" spellcheck="false">${state.sb ? '' : `<span class="muted">.${esc(B)}</span>`}</span></label>
       <label>Custodian’s name<input name="custodian" required></label>
       <label>Custodian’s mobile<input name="phone" type="tel" inputmode="numeric" required maxlength="14" placeholder="98xxxxxxxx"></label>
+      ${state.sb ? '<label>Custodian’s email <span class="hint">optional · the invite is also emailed, and “Forgot password” works</span><input name="email" type="email" autocapitalize="off" spellcheck="false"></label>' : ''}
       <p class="muted small">The temple starts empty. The custodian gets a one-time link to set a password, then adds offerings and staff.</p>
       <button class="btn primary big block">Create temple and invite link</button></form>` });
   const f = d.querySelector('#at');
@@ -184,7 +185,7 @@ function addTemple() {
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = f.querySelector('button'); busy(b, true);
     try {
-      const r = await post('/api/platform/temples', { name: f.name.value, slug: f.slug.value, custodian: f.custodian.value, phone: f.phone.value });
+      const r = await post('/api/platform/temples', { name: f.name.value, slug: f.slug.value, custodian: f.custodian.value, phone: f.phone.value, email: f.email?.value || '' });
       lastInvite = r; d.close(); nav(`/platform/t/${r.temple.slug}`);
     } catch (ex) { toast(ex.message, true); busy(b, false); }
   });
@@ -194,7 +195,7 @@ function inviteBox(t, r) {
   const msg = `Namaskaram ${r.custodian.name}, your temple counter for ${t.name} is ready. Open this link to set your password (valid 72 hours, one use): ${r.invite_url}`;
   return `<div class="note ok stack invite-box" data-msg="${esc(msg)}" data-ph="${esc(r.custodian.phone)}">
     <p><strong>Invite link for ${esc(r.custodian.name)}</strong> · valid 72 hours, one use</p>
-    <p class="mono break small">${esc(r.invite_url)}</p>
+    <p class="mono break small">${esc(r.invite_url)}</p>${r.emailed ? `<p class="small">Also emailed to <b>${esc(r.email)}</b>.</p>` : ''}
     <div class="row"><button class="btn" type="button" data-wa>Send on WhatsApp</button><button class="btn" type="button" data-cp>Copy link</button>${state.sb ? '' : `<a class="btn" href="${esc(r.invite_url.slice(r.invite_url.indexOf('#')))}">Open the link (demo)</a>`}</div></div>`;
 }
 
@@ -223,13 +224,36 @@ async function pTemple(box, slug) {
       <form class="row" id="dm"><input name="host" placeholder="templea1.com" aria-label="Temple's own domain" required><button class="btn">Add domain</button></form>
       <p class="muted small">After adding, the temple’s domain must point to the hosting (DNS). Receipt and payment links then use this domain.</p></section>
     <section class="card stack"><h2>Custodians</h2>
-      <ul class="plain-list">${t.custodians.map(u => `<li><b>${esc(u.name)}</b> <span class="mono">${esc(u.phone)}</span> ${u.ready ? '<span class="pill ok">Active</span>' : '<span class="pill warn">Invite not used</span>'} <button class="btn small" type="button" data-inv="${u.id}">New invite link</button></li>`).join('')}</ul>
-      <form class="row" id="ca"><input name="name" placeholder="Name" aria-label="New custodian name" required><input name="phone" type="tel" inputmode="numeric" placeholder="Mobile" aria-label="New custodian mobile" required><button class="btn">Add custodian</button></form>
-      <p class="muted small">Custodians add managers and counter staff themselves, inside the temple app (Team). A new invite link also works when a custodian forgets their password.</p></section>`;
+      <ul class="plain-list">${t.custodians.map(u => `<li><b>${esc(u.name)}</b> <span class="mono">${esc(u.phone)}</span>${u.email ? ` <span class="small">${esc(u.email)}</span>` : ''} ${u.ready ? '<span class="pill ok">Active</span>' : '<span class="pill warn">Invite not used</span>'} <button class="btn small" type="button" data-inv="${u.id}">${u.ready ? 'Password reset link' : 'New invite link'}</button>${state.sb ? ` <button class="btn small" type="button" data-ced="${u.id}">Edit</button> <button class="btn small danger" type="button" data-crm="${u.id}">Remove</button>` : ''}</li>`).join('') || '<li class="muted">No custodian. Add one below.</li>'}</ul>
+      <form class="row" id="ca"><input name="name" placeholder="Name" aria-label="New custodian name" required><input name="phone" type="tel" inputmode="numeric" placeholder="Mobile" aria-label="New custodian mobile" required>${state.sb ? '<input name="email" type="email" placeholder="Email (optional)" aria-label="New custodian email">' : ''}<button class="btn">Add custodian</button></form>
+      <p class="muted small">Custodians add managers and counter staff themselves, inside the temple app (Team). A new invite link also works when a custodian forgets their password.</p></section>
+    ${state.sb ? `<section class="card stack danger-zone"><h2>Delete this temple</h2>
+      <p class="muted">Removes the temple, all its offerings, receipts, expenses and logins for good. This cannot be undone. Use it for test temples, or when a temple leaves.</p>
+      <form class="row" id="del"><input name="confirm" placeholder="Type ${esc(t.slug)} to confirm" aria-label="Type the sub-address to confirm" autocapitalize="off" spellcheck="false" required><button class="btn danger">Delete temple</button></form></section>` : ''}`;
     const call = async (bodyIn, btn) => { busy(btn, true); try { const r = await post('/api/platform/temples/' + t.slug, bodyIn); lastInvite = r.invite_url ? r : null; draw(r.temple, r.invite_url ? r : null); if (!r.invite_url) toast('Saved.'); } catch (e) { toast(e.message, true); busy(btn, false); } };
     box.querySelector('#ts').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'save', name: f.name.value, status: f.status.value }, f.querySelector('button')); });
     box.querySelector('#dm').addEventListener('submit', (e) => { e.preventDefault(); call({ act: 'domain_add', host: e.target.host.value }, e.target.querySelector('button')); });
-    box.querySelector('#ca').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'custodian_add', name: f.name.value, phone: f.phone.value }, f.querySelector('button')); });
+    box.querySelector('#ca').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'custodian_add', name: f.name.value, phone: f.phone.value, email: f.email?.value || '' }, f.querySelector('button')); });
+    box.querySelectorAll('[data-crm]').forEach(b => b.addEventListener('click', () => {
+      const u = t.custodians.find(x => String(x.id) === b.dataset.crm);
+      if (confirm(`Remove ${u.name} (${u.phone}) as custodian of ${t.name}? Their login stops at once. Their name stays on old receipts.`)) call({ act: 'custodian_remove', uid: u.id }, b);
+    }));
+    box.querySelectorAll('[data-ced]').forEach(b => b.addEventListener('click', () => {
+      const u = t.custodians.find(x => String(x.id) === b.dataset.ced);
+      const d = sheet({ title: 'Edit custodian', body: `<form class="stack" id="cef"><label>Name<input name="name" required value="${esc(u.name)}"></label>
+        <label>Mobile number <span class="hint">their login</span><input name="phone" type="tel" inputmode="numeric" maxlength="14" required value="${esc(u.phone)}"></label>
+        <label>Email <span class="hint">optional</span><input name="email" type="email" autocapitalize="off" spellcheck="false" value="${esc(u.email || '')}"></label>
+        <p class="muted small">A new number is their new login. The password stays the same.</p></form>`, foot: '<button class="btn primary block" type="button" id="ces">Save</button>' });
+      d.querySelector('#ces').addEventListener('click', async (e) => { const f = d.querySelector('#cef'); if (!f.reportValidity()) return; d.close(); await call({ act: 'custodian_edit', uid: u.id, name: f.name.value, phone: f.phone.value, email: f.email.value }, b); });
+    }));
+    box.querySelector('#del')?.addEventListener('submit', async (e) => {
+      e.preventDefault(); const f = e.target, btn = f.querySelector('button');
+      if (f.confirm.value.trim().toLowerCase() !== t.slug) { toast(`Type ${t.slug} to confirm.`, true); return; }
+      if (!confirm(`Delete ${t.name} and everything in it, for good?`)) return;
+      busy(btn, true);
+      try { await post('/api/platform/temples/' + t.slug, { act: 'temple_delete', confirm: f.confirm.value }); toast('Temple deleted.'); nav('/platform'); }
+      catch (ex) { toast(ex.message, true); busy(btn, false); }
+    });
     box.querySelector('#sup').addEventListener('click', async (e) => { busy(e.target, true); try { const r = await post('/api/platform/temples/' + t.slug, { act: 'support' }); if (state.sb) location.href = r.open; else location.hash = r.open; } catch (ex) { toast(ex.message, true); busy(e.target, false); } });
     box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => call({ act: 'domain_remove', host: b.dataset.rm }, b)));
     box.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click', () => call({ act: 'invite', uid: b.dataset.inv }, b)));

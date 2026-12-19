@@ -75,7 +75,7 @@ async function server(op, body = {}, which) {
 
 // ---------- boot ----------
 export function configure(cfg) { C = { url: cfg.url.replace(/\/+$/, ''), key: cfg.key, fn: cfg.fn || '/api/sb' }; }
-const userOut = (p) => ({ id: p.user_id, name: p.name, phone: p.is_support ? 'support' : p.phone, role: p.role, active: p.active ? 1 : 0, invited: p.invited ? 1 : 0, last_login: p.last_login, support: !!p.is_support });
+const userOut = (p) => ({ id: p.user_id, name: p.name, phone: p.is_support ? 'support' : p.phone, email: p.email || '', role: p.role, active: p.active ? 1 : 0, invited: p.invited ? 1 : 0, last_login: p.last_login, support: !!p.is_support });
 
 // Loads the temple for an address. Returns null when there is no such temple.
 export async function boot(forSlug) {
@@ -115,10 +115,18 @@ export async function handle(method, path, body = {}) {
   const [a, b, c] = u.pathname.replace(/^\/api\//, '').split('/');
   if (a === 'platform') return platformApi(method, b, c, body);
   if (a === 'boot') return { temple: (await db(`temples?id=eq.${temple.id}&select=id,slug,name,status,settings`))[0] || temple };
+  if (a === 'forgot') return server('forgot', { slug, who: body.who }, false);
   if (a === 'login') {
-    const ph = digits10(body.phone);
-    if (!/^\d{10}$/.test(ph) || !body.password) fail('Phone number or password is not right.', 401);
-    if (!await signIn(staffEmail(ph, slug), body.password)) fail('Phone number or password is not right.', 401);
+    const who = String(body.phone || '').trim();
+    if (who.includes('@')) {
+      // Email sign-in goes through the server, which knows which login the email belongs to.
+      const d = await server('login_email', { slug, email: who, password: body.password }, false);
+      sess = keep(slug, d); saveSess(slug, sess);
+    } else {
+      const ph = digits10(who);
+      if (!/^\d{10}$/.test(ph) || !body.password) fail('Phone number or password is not right.', 401);
+      if (!await signIn(staffEmail(ph, slug), body.password)) fail('Phone number or password is not right.', 401);
+    }
     if (!await loadMe()) fail('Phone number or password is not right.', 401);
     if (temple.status !== 'active' && !me.is_support) { await handle('POST', '/api/logout'); fail('This temple account is paused. Please contact support.', 423); }
     return { user: userOut(me), csrf: 'sb' };
@@ -139,6 +147,11 @@ export async function handle(method, path, body = {}) {
     const r = await raw('/rest/v1/rpc/receipt_public', { method: 'POST', body: { tok: b } });
     if (!r.ok || !r.data) fail('This link is not valid, or the receipt is older than 3 months. Please contact the temple office.', 404);
     return { receipt: withUrl(r.data.receipt), temple: { ...temple, ...r.data.temple } };
+  }
+  if (a === 'me' && b === 'contact') {
+    need('counter');
+    await server('me_contact', { current: body.current, phone: body.phone, email: body.email });
+    await loadMe(); return { user: userOut(me) };
   }
   if (a === 'me' && b === 'password') {
     need('counter');
@@ -224,9 +237,11 @@ export async function handle(method, path, body = {}) {
         team: rows.filter(p => !p.is_support).sort((x, y) => (y.active - x.active) || (ROLE_RANK[y.role] - ROLE_RANK[x.role])).map(userOut) };
     };
     if (method === 'GET') return list();
-    if (method === 'POST' && !b) return server('team_add', { name: body.name, phone: body.phone, role: body.role });
+    if (method === 'POST' && !b) return server('team_add', { name: body.name, phone: body.phone, role: body.role, email: body.email || '' });
     if (c === 'invite') return server('team_invite', { uid: b });
-    if (method === 'PUT') { await rpc('team_update', { uid: b, new_name: body.name || '', new_role: body.role, is_active: body.active !== false }); return list(); }
+    if (method === 'PUT') {
+      if (body.phone !== undefined || body.email !== undefined) await server('team_contact', { uid: b, phone: body.phone, email: body.email });
+      await rpc('team_update', { uid: b, new_name: body.name || '', new_role: body.role, is_active: body.active !== false }); return list(); }
   }
   if (a === 'settings') {
     const usr = need('manager');

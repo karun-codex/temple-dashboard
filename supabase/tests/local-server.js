@@ -11,6 +11,10 @@ const jwt = (role) => { const h = b64({ alg: 'HS256', typ: 'JWT' }), p = b64({ r
 const KEYS = { sb_publishable_local: jwt('anon'), sb_secret_local: jwt('service_role') };
 process.env.SUPABASE_URL = `http://localhost:${PORT}`;
 process.env.SUPABASE_SECRET_KEY = 'sb_secret_local';
+// Mail goes to a local catcher instead of Brevo: POST /_mail stores it, GET /_mail/last?to= shows the newest.
+process.env.BREVO_API_KEY = 'local-test'; process.env.MAIL_FROM = 'temple@example.com';
+process.env.BREVO_API_URL = `http://localhost:${PORT}/_mail`;
+const MAILS = [];
 const fn = require(path.join(ROOT, 'api/sb.js'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 
@@ -29,6 +33,8 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/auth/v1/')) return proxy(req, res, 9999, '/auth/v1');
   if (u.pathname.startsWith('/rest/v1/')) return proxy(req, res, 3000, '/rest/v1');
+  if (u.pathname === '/_mail' && req.method === 'POST') { let raw = ''; for await (const c of req) raw += c; MAILS.push(JSON.parse(raw)); res.writeHead(201); return res.end('{}'); }
+  if (u.pathname === '/_mail/last') { const to = u.searchParams.get('to'); const m = MAILS.filter(x => x.to[0].email === to).pop(); res.writeHead(m ? 200 : 404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(m || {})); }
   if (u.pathname === '/api/sb') {
     let raw = ''; for await (const c of req) raw += c;
     req.query = Object.fromEntries(u.searchParams); req.body = raw ? JSON.parse(raw) : {};

@@ -117,6 +117,88 @@ const errors = [];
   const team = await call(cu, 'GET', '/api/team');
   ok(team.ok && team.d.team.every(u => !u.support) && team.d.support_visits.length === 1, 'team hides support, shows the visit');
 
+  // 7b. Email logins, forgot password, phone change, team edit, custodian edit/remove, Manglish, delete temple.
+  const mail = (to) => fetch(`${BASE}/_mail/last?to=${encodeURIComponent(to)}`).then(r => r.ok ? r.json() : null);
+  const linkIn = (m) => (m.textContent.match(/https?:\/\/\S+\/invite\/[A-Za-z0-9_-]+/) || [])[0];
+  const tm3 = await call(cu, 'POST', '/api/team', { name: 'Manager Mail', phone: '9847000003', email: 'Manager@Example.com', role: 'manager' });
+  ok(tm3.ok && tm3.d.emailed === true && tm3.d.email === 'manager@example.com', 'staff with an email: invite also emailed');
+  const m1 = await mail('manager@example.com');
+  ok(m1 && linkIn(m1) === tm3.d.invite_url && /Your login for/.test(m1.subject), 'invite email has the same one-time link');
+  const mg = await ctx(390);
+  await mg.goto(linkIn(m1)); await mg.waitForSelector('#ivf');
+  await mg.fill('#ivf input[name=password]', 'manager-pass-1'); await mg.fill('#ivf input[name=again]', 'manager-pass-1');
+  await mg.click('#ivf button'); await mg.waitForURL('**/t/krishna/counter');
+  const el = await ctx(390); await el.goto(BASE + '/t/krishna/'); await el.waitForSelector('#lf');
+  await el.fill('#lf input[name=phone]', 'manager@example.com'); await el.fill('#lf input[name=password]', 'manager-pass-1');
+  await el.click('#lf button.primary'); await el.waitForURL('**/t/krishna/counter');
+  ok(true, 'sign in with email on the login screen');
+  ok(!(await call(x, 'POST', '/api/login', { phone: 'manager@example.com', password: 'wrong-pass-9' })).ok, 'email with a wrong password refused');
+  // Forgot password from the login screen
+  const fg = await ctx(390); await fg.goto(BASE + '/t/krishna/'); await fg.waitForSelector('#lf');
+  await fg.fill('#lf input[name=phone]', '9847000003'); await fg.click('#fpw'); await fg.waitForSelector('#fps');
+  await fg.click('#fps'); await fg.waitForSelector('#fpok:not(.hidden)');
+  ok((await fg.textContent('#fpok')).includes('on its way'), 'forgot password: calm answer');
+  await fg.screenshot({ path: `${SHOTS}/sb-forgot-390.png` });
+  const m2 = await mail('manager@example.com');
+  ok(m2 && /New password for/.test(m2.subject) && linkIn(m2), 'reset email sent with a link');
+  ok((await call(x, 'POST', '/api/forgot', { who: '9847000003' })).ok, 'second ask answers the same');
+  ok(linkIn(await mail('manager@example.com')) === linkIn(m2), 'but no second email within 10 minutes');
+  ok((await call(x, 'POST', '/api/forgot', { who: 'nobody@example.com' })).d.mail_ready === true, 'unknown email gets the same answer');
+  await fg.goto(linkIn(m2)); await fg.waitForSelector('#ivf');
+  await fg.fill('#ivf input[name=password]', 'manager-pass-2'); await fg.fill('#ivf input[name=again]', 'manager-pass-2');
+  await fg.click('#ivf button'); await fg.waitForURL('**/t/krishna/counter');
+  ok(!(await call(x, 'POST', '/api/login', { phone: '9847000003', password: 'manager-pass-1' })).ok, 'old password stops after reset');
+  // Own phone change (needs current password)
+  ok(!(await call(fg, 'POST', '/api/me/contact', { current: 'nope-nope-1', phone: '9847000009', email: 'manager@example.com' })).ok, 'phone change refused with a wrong password');
+  ok(!(await call(fg, 'POST', '/api/me/contact', { current: 'manager-pass-2', phone: '9847000001', email: 'manager@example.com' })).ok, 'phone change refused when the number is taken');
+  const mc = await call(fg, 'POST', '/api/me/contact', { current: 'manager-pass-2', phone: '9847000009', email: 'mgr@example.com' });
+  ok(mc.ok && mc.d.user.phone === '9847000009' && mc.d.user.email === 'mgr@example.com', 'own phone and email changed');
+  ok((await call(x, 'POST', '/api/login', { phone: '9847000009', password: 'manager-pass-2' })).ok, 'new number signs in, same password');
+  ok(!(await call(x, 'POST', '/api/login', { phone: '9847000003', password: 'manager-pass-2' })).ok, 'old number no longer signs in');
+  // Custodian edits a team member's phone and email (Team screen)
+  await cu.goto(BASE + '/t/krishna/team'); await cu.waitForSelector('[data-u]');
+  const rowId = (await call(cu, 'GET', '/api/team')).d.team.find(u => u.phone === '9847000002').id;
+  await cu.click(`[data-u="${rowId}"]`); await cu.waitForSelector('#tf');
+  ok(true, 'team row opens the edit sheet (live ids)');
+  await cu.fill('#tf input[name=phone]', '9847000012'); await cu.fill('#tf input[name=email]', 'counter@example.com');
+  await cu.screenshot({ path: `${SHOTS}/sb-team-edit-390.png` });
+  const r2 = await call(cu, 'PUT', '/api/team/' + rowId, { name: 'Counter One', role: 'counter', active: true, phone: '9847000012', email: 'counter@example.com' });
+  ok(r2.ok, 'custodian changes staff phone and email');
+  ok((await call(x, 'POST', '/api/login', { phone: '9847000012', password: 'counter-pass-1' })).ok, 'staff signs in with the new number');
+  ok(!(await call(cs, 'POST', '/api/team', { name: 'Z', phone: '9847000013', role: 'counter' })).ok, 'counter staff cannot add team');
+  // Manglish in the offering form
+  await cu.goto(BASE + '/t/krishna/offerings'); await cu.waitForSelector('#add'); await cu.click('#add');
+  await cu.waitForSelector('input[name=name_ml]');
+  await cu.type('input[name=name]', 'Pushpanjali', { delay: 10 });
+  const auto = await cu.inputValue('input[name=name_ml]');
+  ok(/^[\u0D00-\u0D7F]+$/.test(auto), 'English name fills the Malayalam field: ' + auto);
+  await cu.fill('input[name=name_ml]', ''); await cu.type('input[name=name_ml]', 'neyy vilakk ', { delay: 10 });
+  const typed = (await cu.inputValue('input[name=name_ml]')).trim();
+  ok(/^[\u0D00-\u0D7F ]+$/.test(typed) && typed.includes(' '), 'Manglish typed in the Malayalam field: ' + typed);
+  await cu.screenshot({ path: `${SHOTS}/sb-manglish-390.png` });
+  await cu.keyboard.press('Escape');
+  // Console: custodian add with email, edit, remove
+  const ca = await call(pf, 'POST', '/api/platform/temples/krishna', { act: 'custodian_add', name: 'Second Custodian', phone: '9847000021', email: 'cust2@example.com' });
+  ok(ca.ok && ca.d.emailed === true, 'console adds a custodian with email');
+  const c2 = ca.d.temple.custodians.find(u => u.phone === '9847000021');
+  const ce = await call(pf, 'POST', '/api/platform/temples/krishna', { act: 'custodian_edit', uid: c2.id, name: 'Second Custodian K', phone: '9847000022', email: 'cust2@example.com' });
+  ok(ce.ok && ce.d.temple.custodians.some(u => u.phone === '9847000022' && u.name === 'Second Custodian K'), 'console edits a custodian');
+  await pf.goto(BASE + '/platform/t/krishna'); await pf.waitForSelector(`[data-crm="${c2.id}"]`);
+  pf.once('dialog', d => d.accept());
+  await pf.click(`[data-crm="${c2.id}"]`); await pf.waitForFunction((id) => !document.querySelector(`[data-crm="${id}"]`), c2.id);
+  ok(true, 'console removes a custodian');
+  ok(!(await call(x, 'POST', '/api/forgot', { who: 'cust2@example.com' })).d.x, 'removed custodian: forgot gives nothing away');
+  await pf.screenshot({ path: `${SHOTS}/sb-platform-custodians.png`, fullPage: true });
+  // Console: delete a whole temple (devi)
+  await pf.goto(BASE + '/platform/t/devi'); await pf.waitForSelector('#del');
+  await pf.fill('#del input[name=confirm]', 'wrong'); await pf.click('#del button'); await pf.waitForTimeout(400);
+  ok(pf.url().endsWith('/platform/t/devi'), 'delete needs the exact sub-address');
+  pf.once('dialog', d => d.accept());
+  await pf.fill('#del input[name=confirm]', 'devi'); await pf.click('#del button'); await pf.waitForURL(/\/platform$/);
+  const gone = await ctx(390); await gone.goto(BASE + '/t/devi/'); await gone.waitForSelector('main.plain-card');
+  ok((await gone.textContent('main')).toLowerCase().includes('not found'), 'deleted temple shows Temple not found');
+  ok((await call(x, 'POST', '/api/login', { phone: '9847000001', password: 'krishna-pass-1' })).ok, 'other temple untouched');
+
   // 8. Every screen at phone and desktop width: no errors, no sideways scroll.
   for (const w of (process.env.WIDTHS || '390,768,1024,1309,1440').split(',').map(Number)) {
     const p = await ctx(w); await p.goto(BASE + '/t/krishna/'); await p.waitForSelector('#lf');

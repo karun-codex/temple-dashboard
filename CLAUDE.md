@@ -168,7 +168,8 @@ plan a VPS (see docs/PLAN.md §9).
 - **Live app on Supabase (step 2+3, 2026-12-19):** same screens, new backend `assets/js/sb.js` (same `/api/...`
   paths as demo.js and PHP, mapped to Supabase tables with RLS and the RPCs). Addresses on Vercel:
   `/t/{slug}/…` = a temple (vercel.json rewrites to `app.html`, built by `tools/build-demo.sh` with the
-  public URL + publishable key), `/platform` = console, `/` = the old demo (unchanged). Staff log in
+  public URL + publishable key), `/platform` = console, `/` = a plain page (the dummy demo with sample logins is no longer
+  published, owner's choice 2026-12-19; code kept, `DEMO=1 bash tools/build-demo.sh` builds it again). Staff log in
   with phone + password as `{phone}.{slug}@staff.invalid` (one Supabase Auth user per temple, session per
   temple in localStorage `tc-sb:{slug}`, console session `tc-sb:_platform`). `api/sb.js` (Vercel Function,
   env `SUPABASE_URL`, `SUPABASE_SECRET_KEY`; `?op=status` says only whether the key works) does what
@@ -201,6 +202,8 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Dummy demo (sample temples and logins) taken off the live site; root is a plain page.
+  Supabase holds no dummy data (all tests ran on a local copy).
 - 2026-12-19: Live app on Supabase: /t/{slug} temple app, /platform console, staff login, invites, support
   (sb.js + Vercel Function api/sb.js); 0002 SQL; local full-stack browser test passes.
 - 2026-12-19: Supabase project created and schema applied; outside security check passed.

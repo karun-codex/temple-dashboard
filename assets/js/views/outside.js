@@ -3,9 +3,9 @@
 import { state, api, post } from '../api.js';
 import { $, esc, money, toast, busy, niceDate, niceTime, sheet } from '../ui.js';
 import { shareSheet } from '../print.js';
-import * as demo from '../demo.js';
 
-const B = demo.BASE;
+const B = 'templecounter.in'; // example product domain, demo text only
+let demo = null; // the preview store, loaded only for the links map
 // Live (Supabase) console uses real addresses; the preview uses #/ addresses.
 const L = (p) => state.sb ? p : '#' + p;
 const DL = () => state.sb ? ' data-link' : '';
@@ -31,7 +31,8 @@ export async function render(app, { path, go }) {
 }
 
 /* ---------- 1. The links map ---------- */
-function map(app) {
+async function map(app) {
+  demo = await import('../demo.js');
   neutral('Temple Counter · all links');
   const ts = demo.temples();
   app.innerHTML = `${head('Preview · all links', '<button class="btn small" type="button" id="rst">Reset demo</button>')}

@@ -595,6 +595,7 @@ grant execute on function public.create_receipt(jsonb), public.cancel_receipt(bi
   public.report_summary(date, date, text), public.priest_list(date), public.report_month(date),
   public.save_settings(jsonb), public.team_update(uuid, text, text, boolean) to authenticated;
 grant execute on function public.archive_rows(bigint, date), public.archive_done(bigint, date, text, int, int) to service_role;
+revoke all on function app.receipt_out(public.receipts), app.count_receipt(public.receipts, int), app.offering_guard() from public, anon, authenticated;
 grant execute on function app.today(), app.fy_of(date) to service_role;
 grant all on all tables in schema public to service_role;
 grant usage on all sequences in schema public to authenticated, service_role;

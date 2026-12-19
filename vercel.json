@@ -47,7 +47,15 @@
       "destination": "/app.html"
     },
     {
+      "source": "/t/:slug/",
+      "destination": "/app.html"
+    },
+    {
       "source": "/t/:slug/:path*",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/platform/",
       "destination": "/app.html"
     },
     {

@@ -158,6 +158,13 @@ plan a VPS (see docs/PLAN.md §9).
 - **Next:** move the backend to Supabase per `docs/SUPABASE-PLAN.md` (owner accepted §9: 3-month hot
   window, old links show "contact the temple", pilot up to 8 temples on Free, domain later). Waiting for
   the Supabase project (owner creates it with Google sign-in, Mumbai region).
+- **Supabase project (2026-12-19):** created by the owner (GitHub sign-in, Free, Mumbai, no GitHub
+  integration). URL `https://wrqovssgxelbwxofvaoj.supabase.co`, publishable (public) key
+  `sb_publishable_xYSlxWH61IOaMqSmjyw1BQ_Omz9SMDW` (safe in the browser). The secret / service_role key
+  and DB password are never in chat or the repo. `0001_init.sql` applied by the owner in the SQL Editor;
+  checked from outside with the public key: every table refuses (401), staff functions refuse,
+  the three public functions answer, the `app` schema is not exposed. The host is allowed in this
+  cloud environment (owner approved).
 - **Supabase step 1 done (schema):** `supabase/migrations/0001_init.sql` = tables, RLS on every table,
   receipts only through `create_receipt` / `cancel_receipt` / `mark_paid` (numbering + daily totals in
   one transaction), reports from `day_counts` / `day_money` (counter staff see only their own), anon key
@@ -176,6 +183,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Supabase project created and schema applied; outside security check passed.
 - 2026-12-19: Supabase schema + security rules (`supabase/`), tested on local Postgres; §9 decisions
   recorded in the plan. Nothing created in Supabase yet.
 - 2026-12-19: docs/SUPABASE-PLAN.md: plan to move the backend to Supabase (Auth per temple, RLS,

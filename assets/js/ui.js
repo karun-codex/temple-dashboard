@@ -116,7 +116,7 @@ export function csv(rows) {
 }
 // Address handling: real paths on the server, #/paths in the demo (served from one file).
 // Demo addresses: #/t/{temple}/{page} stands for {temple}.<product-domain>/{page}; #/ and #/platform are outside any temple.
-export function curPath() { if (state.demo) { const h = location.hash.slice(1) || '/'; const [p, q = ''] = h.split('?'); const m = p.match(/^\/t\/([a-z0-9-]+)(\/.*)?$/); return { path: m ? (m[2] || '/') : p, search: q ? '?' + q : '', host: m ? m[1] : null }; } return { path: location.pathname, search: location.search, host: location.host }; }
-export function setUrl(path, replace = true) { const u = state.demo ? '#' + (state.host && !path.startsWith('/platform') ? `/t/${state.host}` : '') + path : path; if (replace) history.replaceState({}, '', u); else history.pushState({}, '', u); }
+export function curPath() { if (state.sb) { const m = location.pathname.match(/^\/t\/([a-z0-9-]+)(\/.*)?$/); return { path: m ? (m[2] || '/') : location.pathname, search: location.search, host: m ? m[1] : null }; } if (state.demo) { const h = location.hash.slice(1) || '/'; const [p, q = ''] = h.split('?'); const m = p.match(/^\/t\/([a-z0-9-]+)(\/.*)?$/); return { path: m ? (m[2] || '/') : p, search: q ? '?' + q : '', host: m ? m[1] : null }; } return { path: location.pathname, search: location.search, host: location.host }; }
+export function setUrl(path, replace = true) { const u = state.sb ? (state.host && !path.startsWith('/platform') ? `/t/${state.host}` : '') + path : state.demo ? '#' + (state.host && !path.startsWith('/platform') ? `/t/${state.host}` : '') + path : path; if (replace) history.replaceState({}, '', u); else history.pushState({}, '', u); }
 export const isTouch = () => matchMedia('(hover: none)').matches;
 export function initials(name) { return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(); }

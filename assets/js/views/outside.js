@@ -6,6 +6,11 @@ import { shareSheet } from '../print.js';
 import * as demo from '../demo.js';
 
 const B = demo.BASE;
+// Live (Supabase) console uses real addresses; the preview uses #/ addresses.
+const L = (p) => state.sb ? p : '#' + p;
+const DL = () => state.sb ? ' data-link' : '';
+let goTo = null;
+const nav = (p) => { if (state.sb) goTo(p); else location.hash = '#' + p; };
 const ROLE = { custodian: 'Custodian', manager: 'Manager', counter: 'Counter staff' };
 
 function neutral(title) {
@@ -14,11 +19,13 @@ function neutral(title) {
   document.title = title; document.documentElement.lang = 'en';
 }
 function head(sub, right = '') {
-  return `<header class="pf-head"><a class="pf-logo" href="#/"><span class="lamp sm" aria-hidden="true"></span><span><strong>Temple Counter</strong><small>${esc(sub)}</small></span></a><div class="row">${right}</div></header>`;
+  return `<header class="pf-head"><a class="pf-logo" href="${state.sb ? '/platform' : '#/'}"${DL()}><span class="lamp sm" aria-hidden="true"></span><span><strong>Temple Counter</strong><small>${esc(sub)}</small></span></a><div class="row">${right}</div></header>`;
 }
 
-export async function render(app, { path }) {
+export async function render(app, { path, go }) {
+  if (go) goTo = go;
   window.scrollTo({ top: 0 });
+  if (state.sb && !path.startsWith('/platform')) return goTo('/platform', true);
   if (path.startsWith('/platform')) return platform(app, path);
   return map(app);
 }
@@ -111,10 +118,10 @@ async function platform(app, path) {
   const right = `<span class="muted small hide-sm">${esc(admin.email)}</span><button class="btn small" type="button" id="pout">Sign out</button>`;
   const m = path.match(/^\/platform\/t\/([a-z0-9-]+)$/);
   app.innerHTML = `${head('Platform console', right)}<main class="pf" id="pf"></main>`;
-  $('#pout').addEventListener('click', async () => { await post('/api/platform/logout'); location.hash = '#/platform'; });
+  $('#pout').addEventListener('click', async () => { await post('/api/platform/logout'); nav('/platform'); });
   const box = $('#pf');
   try { if (m) await pTemple(box, m[1]); else await pHome(box); }
-  catch (e) { box.innerHTML = `<p class="note bad">${esc(e.message)}</p><a class="btn" href="#/platform">Back</a>`; }
+  catch (e) { box.innerHTML = `<p class="note bad">${esc(e.message)}</p><a class="btn" href="${L('/platform')}"${DL()}>Back</a>`; }
 }
 
 function pLogin(app) {
@@ -124,13 +131,13 @@ function pLogin(app) {
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
       <p class="note bad hidden" id="perr" role="alert"></p>
       <button class="btn primary big block">Sign in</button>
-      <p class="note small"><strong>Demo:</strong> admin@example.com · platform123</p>
-      <p class="muted small">On the live product this is at <span class="mono">${esc(B)}/platform</span>. Temple staff cannot sign in here, and you do not use a temple login to come here.</p>
+      ${state.sb ? '<p class="muted small">Temple staff cannot sign in here, and you do not use a temple login to come here.</p>' : `<p class="note small"><strong>Demo:</strong> admin@example.com · platform123</p>
+      <p class="muted small">On the live product this is at <span class="mono">${esc(B)}/platform</span>. Temple staff cannot sign in here, and you do not use a temple login to come here.</p>`}
     </form></main>`;
   const f = $('#pl');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const b = f.querySelector('button'); busy(b, true);
-    try { await post('/api/platform/login', { email: f.email.value, password: f.password.value }); location.hash = '#/platform'; render(app, { path: '/platform' }); }
+    try { await post('/api/platform/login', { email: f.email.value, password: f.password.value }); if (state.sb) goTo('/platform', true); else { location.hash = '#/platform'; render(app, { path: '/platform' }); } }
     catch (ex) { const er = $('#perr'); er.textContent = ex.message; er.classList.remove('hidden'); busy(b, false); }
   });
 }
@@ -152,9 +159,9 @@ async function pHome(box) {
       <div class="kpi"><span>Booked today</span><strong>${esc(money(ta))}</strong></div>
     </div>
     <ul class="pt-list">${temples.map(t => `
-      <li><a class="pt" href="#/platform/t/${esc(t.slug)}" style="--tb:${esc(t.theme?.primary || '#8c1c13')}">
+      <li><a class="pt" href="${L('/platform/t/' + t.slug)}"${DL()} style="--tb:${esc(t.theme?.primary || '#8c1c13')}">
         <span class="t-dot" aria-hidden="true"></span>
-        <span class="pt-main"><strong>${esc(t.name)}</strong><span class="mono small">${esc(t.domains[0] || t.address)}</span></span>
+        <span class="pt-main"><strong>${esc(t.name)}</strong><span class="mono small">${esc(t.domains[0] || (state.sb ? location.host + t.address : t.address))}</span></span>
         <span class="pt-stats"><span><b>${t.today_n}</b> today</span><span><b>${t.staff}</b> staff</span><span><b>${t.offerings}</b> offerings</span></span>
         <span class="pt-end"><span class="pill ${t.status === 'active' ? 'ok' : 'warn'}">${t.status === 'active' ? 'Active' : 'Paused'}</span><span class="hint">${esc(ago(t.last_active))}</span></span>
       </a></li>`).join('')}</ul>
@@ -165,7 +172,7 @@ async function pHome(box) {
 function addTemple() {
   const d = sheet({ title: 'Add a temple', body: `<form class="stack" id="at">
       <label>Temple name<input name="name" required placeholder="Sree Krishna Temple"></label>
-      <label>Sub-address <span class="hint">small letters, numbers, dashes</span><span class="row nowrap"><input name="slug" required placeholder="krishna" autocapitalize="off" spellcheck="false"><span class="muted">.${esc(B)}</span></span></label>
+      <label>Sub-address <span class="hint">small letters, numbers, dashes</span><span class="row nowrap"><input name="slug" required placeholder="krishna" autocapitalize="off" spellcheck="false">${state.sb ? '' : `<span class="muted">.${esc(B)}</span>`}</span></label>
       <label>Custodian’s name<input name="custodian" required></label>
       <label>Custodian’s mobile<input name="phone" type="tel" inputmode="numeric" required maxlength="14" placeholder="98xxxxxxxx"></label>
       <p class="muted small">The temple starts empty. The custodian gets a one-time link to set a password, then adds offerings and staff.</p>
@@ -177,7 +184,7 @@ function addTemple() {
     e.preventDefault(); const b = f.querySelector('button'); busy(b, true);
     try {
       const r = await post('/api/platform/temples', { name: f.name.value, slug: f.slug.value, custodian: f.custodian.value, phone: f.phone.value });
-      lastInvite = r; d.close(); location.hash = `#/platform/t/${r.temple.slug}`;
+      lastInvite = r; d.close(); nav(`/platform/t/${r.temple.slug}`);
     } catch (ex) { toast(ex.message, true); busy(b, false); }
   });
 }
@@ -187,17 +194,17 @@ function inviteBox(t, r) {
   return `<div class="note ok stack invite-box" data-msg="${esc(msg)}" data-ph="${esc(r.custodian.phone)}">
     <p><strong>Invite link for ${esc(r.custodian.name)}</strong> · valid 72 hours, one use</p>
     <p class="mono break small">${esc(r.invite_url)}</p>
-    <div class="row"><button class="btn" type="button" data-wa>Send on WhatsApp</button><button class="btn" type="button" data-cp>Copy link</button><a class="btn" href="${esc(r.invite_url.slice(r.invite_url.indexOf('#')))}">Open the link (demo)</a></div></div>`;
+    <div class="row"><button class="btn" type="button" data-wa>Send on WhatsApp</button><button class="btn" type="button" data-cp>Copy link</button>${state.sb ? '' : `<a class="btn" href="${esc(r.invite_url.slice(r.invite_url.indexOf('#')))}">Open the link (demo)</a>`}</div></div>`;
 }
 
 async function pTemple(box, slug) {
   const { temple: t } = await api('GET', '/api/platform/temples/' + slug);
   const pending = lastInvite;
   const draw = (t, inv) => {
-    box.innerHTML = `<p><a href="#/platform">← All temples</a></p>
+    box.innerHTML = `<p><a href="${L('/platform')}"${DL()}>← All temples</a></p>
     ${inv ? inviteBox(t, inv) : ''}
     <div class="pf-title"><div><p class="eyebrow">Temple</p><h1>${esc(t.name)}</h1><p class="muted small">Added ${esc(niceDate(t.created_at.slice(0, 10)))} · ${t.total_n} receipts · last active ${esc(ago(t.last_active))}</p></div>
-      <a class="btn" href="#/t/${esc(t.slug)}/">Open temple app ↗</a></div>
+      <a class="btn" href="${state.sb ? '/t/' + esc(t.slug) + '/' : '#/t/' + esc(t.slug) + '/'}">Open temple app ↗</a></div>
     <div class="kpis"><div class="kpi"><span>Receipts today</span><strong>${t.today_n}</strong></div><div class="kpi"><span>Booked today</span><strong>${esc(money(t.today_amt))}</strong></div><div class="kpi"><span>Staff</span><strong>${t.staff}</strong></div><div class="kpi"><span>Offerings</span><strong>${t.offerings}</strong></div></div>
     <section class="card stack support-card"><h2>Support access</h2>
       <p class="muted">Opens this temple’s app exactly as its custodian sees it, to check a problem they report. You are signed in as “Platform support” for 2 hours. Receipts you make show that name, and the custodian sees every visit in Team.</p>
@@ -210,7 +217,7 @@ async function pTemple(box, slug) {
         <label><input type="radio" name="status" value="paused" ${t.status !== 'active' ? 'checked' : ''}> Paused <span class="hint">staff cannot sign in or book; data is kept</span></label></fieldset>
       <button class="btn primary">Save</button></form>
     <section class="card stack"><h2>Addresses</h2>
-      <p>Always works: <span class="mono">${esc(t.address)}</span></p>
+      <p>Always works: <span class="mono">${esc(state.sb ? location.host + t.address : t.address)}</span></p>
       <ul class="plain-list">${t.domains.map(d => `<li><span class="mono">${esc(d)}</span> <span class="hint">own domain</span> <button class="btn small" type="button" data-rm="${esc(d)}">Remove</button></li>`).join('')}</ul>
       <form class="row" id="dm"><input name="host" placeholder="templea1.com" aria-label="Temple's own domain" required><button class="btn">Add domain</button></form>
       <p class="muted small">After adding, the temple’s domain must point to the hosting (DNS). Receipt and payment links then use this domain.</p></section>
@@ -222,7 +229,7 @@ async function pTemple(box, slug) {
     box.querySelector('#ts').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'save', name: f.name.value, status: f.status.value }, f.querySelector('button')); });
     box.querySelector('#dm').addEventListener('submit', (e) => { e.preventDefault(); call({ act: 'domain_add', host: e.target.host.value }, e.target.querySelector('button')); });
     box.querySelector('#ca').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target; call({ act: 'custodian_add', name: f.name.value, phone: f.phone.value }, f.querySelector('button')); });
-    box.querySelector('#sup').addEventListener('click', async (e) => { busy(e.target, true); try { const r = await post('/api/platform/temples/' + t.slug, { act: 'support' }); location.hash = r.open; } catch (ex) { toast(ex.message, true); busy(e.target, false); } });
+    box.querySelector('#sup').addEventListener('click', async (e) => { busy(e.target, true); try { const r = await post('/api/platform/temples/' + t.slug, { act: 'support' }); if (state.sb) location.href = r.open; else location.hash = r.open; } catch (ex) { toast(ex.message, true); busy(e.target, false); } });
     box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => call({ act: 'domain_remove', host: b.dataset.rm }, b)));
     box.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click', () => call({ act: 'invite', uid: b.dataset.inv }, b)));
     const ib = box.querySelector('.invite-box');

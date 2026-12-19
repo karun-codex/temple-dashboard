@@ -1,6 +1,6 @@
 // Talks to the PHP API, or to the in-browser demo store when there is no server.
 export const state = { temple: null, user: null, csrf: null, themes: {}, today: '', demo: false, offerings: null, deities: null };
-let demo = null;
+let demo = null, sb = null;
 
 export async function useDemo() {
   const m = await import('./demo.js');
@@ -8,12 +8,23 @@ export async function useDemo() {
   return m.boot();
 }
 
+// Live mode on Supabase (see sb.js). Returns null when the address has no temple.
+export async function useSb(cfg, slug) {
+  const m = await import('./sb.js');
+  sb = m; m.configure(cfg);
+  return slug ? m.boot(slug) : { temple: null, user: null, csrf: 'sb', themes: m.THEMES, today: '', demo: false, sb: true, host: null };
+}
+export const sbBoot = (slug) => sb.boot(slug);
+
 export class ApiError extends Error { constructor(msg, status, data) { super(msg); this.status = status; this.data = data; } }
 
 export async function api(method, path, body, opts = {}) {
-  if (demo) {
-    try { return await demo.handle(method, path, body); }
-    catch (e) { if (e instanceof ApiError) throw e; throw new ApiError(e.message || 'Something went wrong.', e.status || 400); }
+  if (demo || sb) {
+    try { return await (sb || demo).handle(method, path, body); }
+    catch (e) {
+      if (sb && e.status === 401 && state.user && !path.startsWith('/api/login') && !path.startsWith('/api/platform')) { state.user = null; window.dispatchEvent(new Event('signed-out')); }
+      if (e instanceof ApiError) throw e; throw new ApiError(e.message || 'Something went wrong.', e.status || 400);
+    }
   }
   const headers = { 'Accept': 'application/json' };
   if (state.csrf) headers['X-CSRF'] = state.csrf;

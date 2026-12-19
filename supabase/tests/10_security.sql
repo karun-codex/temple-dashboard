@@ -163,3 +163,15 @@ do $$ declare n int; begin
 end $$;
 reset role;
 select 'ALL CHECKS PASSED' as result;
+-- 0002: a used offering cannot be deleted alone, but a whole temple can be removed.
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000b001');
+do $$ begin
+  perform create_receipt('{"people":[{"name":"Q","items":[{"offering_id":3}]}]}');
+  begin delete from offerings where id = 3; raise exception 'FAIL deleted used offering (0002)';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+delete from temples where id = 2;
+do $$ begin if exists (select 1 from offerings where temple_id = 2) then raise exception 'FAIL temple delete left offerings'; end if; end $$;
+select 'ALL CHECKS PASSED (with 0002)' as result;

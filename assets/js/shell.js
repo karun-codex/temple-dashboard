@@ -1,5 +1,5 @@
 // App shell: boot, sign-in, navigation, router.
-import { state, api, post, useDemo } from './api.js';
+import { state, api, post, useDemo, useSb, sbBoot } from './api.js';
 import { $, esc, icon, ROOF, toast, busy, can, initials, sheet, curPath, setUrl, money, niceDate } from './ui.js';
 import { STARS } from './i18n.js';
 import { t } from './i18n.js';
@@ -31,10 +31,11 @@ let current = null;
 export async function boot() {
   const el = document.getElementById('boot');
   let b = el ? JSON.parse(el.textContent) : null;
-  if (!b || b.demo) b = await useDemo();
+  if (b && b.sb) { const m = location.pathname.match(/^\/t\/([a-z0-9-]+)/); b = await useSb(b.sb, m ? m[1] : null) || { temple: null, sb: true, host: m[1], themes: {} }; }
+  else if (!b || b.demo) b = await useDemo();
   Object.assign(state, b);
   applyTheme();
-  if ('serviceWorker' in navigator && !state.demo && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !state.demo && !state.sb && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
   // Demo addresses live in the hash; a hash change fires both events, so listen to only one.
   window.addEventListener(state.demo ? 'hashchange' : 'popstate', route);
   window.addEventListener('signed-out', () => { toast('Please sign in again.', true); route(); });
@@ -47,6 +48,7 @@ export async function boot() {
 }
 
 export function applyTheme() {
+  if (!state.temple) return;
   const th = state.temple.settings.theme;
   const r = document.documentElement.style;
   r.setProperty('--brand', th.primary); r.setProperty('--accent', th.accent);
@@ -80,9 +82,22 @@ async function route() {
     }
     applyTheme();
   }
+  if (state.sb) {
+    // Live: /platform is the console, /t/{slug}/… a temple.
+    if (!host) { if (current?.destroy) current.destroy(); current = null; state.outside = true; const m = await import('./views/outside.js'); if (seq !== routeSeq) return; return m.render($('#app'), { path, go }); }
+    if (host !== state.host || state.outside || !state.temple) {
+      let b = null;
+      try { b = await sbBoot(host); } catch (e) { if (seq !== routeSeq) return; $('#app').innerHTML = `<main class="plain-card"><h1>Could not open</h1><p class="muted">${esc(e.message)}</p><a class="btn" href="${esc(location.pathname)}">Try again</a></main>`; return; }
+      if (seq !== routeSeq) return;
+      state.outside = false;
+      if (!b) { state.host = host; state.temple = null; $('#app').innerHTML = '<main class="plain-card"><span class="lamp" aria-hidden="true"></span><h1>Temple not found</h1><p class="muted">Please check the address.</p></main>'; return; }
+      Object.assign(state, b, { offerings: null, deities: null }); $('#app').innerHTML = '';
+    }
+    applyTheme();
+  }
   const inv = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/);
   if (inv) return renderInvite(inv[1]);
-  const pub = state.demo && path.match(/^\/r\/([A-Za-z0-9_-]+)$/);
+  const pub = (state.demo || state.sb) && path.match(/^\/r\/([A-Za-z0-9_-]+)$/);
   if (pub) return renderDemoReceipt(pub[1]);
   if (state.temple.status !== 'active' && !state.user?.support) return renderPaused();
   if (!state.user) return renderLogin();
@@ -142,6 +157,7 @@ async function endSupport() {
   try { await post('/api/logout'); } catch (e) {}
   state.user = null; state.csrf = null; state.offerings = null;
   if (state.demo) { location.hash = '#/platform/t/' + state.host; return; }
+  if (state.sb) { location.href = '/platform/t/' + state.host; return; }
   $('#app').innerHTML = '<main class="plain-card"><span class="lamp" aria-hidden="true"></span><h1>Support session ended</h1><p class="muted">You can close this tab.</p></main>';
 }
 function accountSheet() {
@@ -239,16 +255,16 @@ async function renderInvite(token) {
 // Demo only: what the devotee sees when they open the WhatsApp link.
 async function renderDemoReceipt(token) {
   let d;
-  try { d = await api('POST', `/api/r/${token}/view`); } catch (e) { $('#app').innerHTML = `<main class="plain-card"><h1>This link is not valid</h1></main>`; return; }
+  try { d = await api('POST', `/api/r/${token}/view`); } catch (e) { $('#app').innerHTML = `<main class="plain-card"><span class="lamp" aria-hidden="true"></span><h1>This link is not valid</h1>${state.sb ? `<p class="muted">The receipt may be older than 3 months. Please contact the temple office${state.temple?.settings?.phone ? ': ' + esc(state.temple.settings.phone) : ''}.</p>` : ''}</main>`; return; }
   const r = d.receipt, s = state.temple.settings;
-  $('#app').innerHTML = `<main class="rp"><p class="note small">Demo: this is the page the devotee sees on the temple's own address. <a href="/receipts" data-link>Back to the app</a></p>
+  $('#app').innerHTML = `<main class="rp">${state.demo ? '<p class="note small">Demo: this is the page the devotee sees on the temple\'s own address. <a href="/receipts" data-link>Back to the app</a></p>' : ''}
     <header class="rp-head">${s.logo ? `<img class="rp-logo" src="${esc(s.logo)}" alt="">` : '<span class="lamp" aria-hidden="true"></span>'}${s.name_ml ? `<p class="rp-ml" lang="ml">${esc(s.name_ml)}</p>` : ''}<h1>${esc(state.temple.name)}</h1><p class="muted">${esc(s.place)}</p></header>
     <section class="rp-card"><div class="rp-top"><div><p class="eyebrow">Receipt</p><p class="rp-code">${esc(r.code)}</p></div><div class="rp-pills">${r.status === 'cancelled' ? '<span class="pill bad">Cancelled</span>' : `<span class="pill ${r.pay_status === 'paid' ? 'ok' : 'warn'}">${r.pay_status === 'paid' ? 'Paid' : 'Not paid yet'}</span>`}${r.verified_at ? '<span class="pill ok">Confirmed</span>' : ''}</div></div>
       <dl class="rp-meta"><div><dt>Puja date</dt><dd>${esc(niceDate(r.puja_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</dd></div><div><dt>Booked</dt><dd>${esc(niceDate(r.created_at))}</dd></div></dl>
       <ol class="rp-people">${r.people.map(p => `<li><p class="rp-name">${esc(p.name)}${p.star ? ` <span class="rp-star" lang="ml">${esc(STARS[p.star][0])} · ${esc(STARS[p.star][1])}</span>` : ''}</p><ul>${p.items.map(i => `<li><span>${esc(i.name_ml ? i.name_ml + ' · ' + i.name : i.name)}${i.qty > 1 ? ' × ' + i.qty : ''}</span><span>${esc(money(i.amount))}</span></li>`).join('')}</ul></li>`).join('')}</ol>
       <p class="rp-total"><span>Total</span><strong>${esc(money(r.total))}</strong></p>
       <div class="rp-actions">${r.verified_at ? '<p class="rp-done">✓ You confirmed these details.</p>' : '<p class="muted small">Please check the names, stars and offerings.</p><button class="btn primary block" id="dv" type="button">Details are correct</button>'}
-      ${r.pay_status !== 'paid' && s.payments.upi_vpa ? `<div class="rp-pay"><h2>Pay ${esc(money(r.total))}</h2><p class="muted small">On the live site this shows the UPI QR and the Razorpay button.</p></div>` : ''}</div></section></main>`;
+      ${r.pay_status !== 'paid' && s.payments.upi_vpa ? `<div class="rp-pay"><h2>Pay ${esc(money(r.total))}</h2><p class="muted small">${state.sb ? `Pay by UPI to <b>${esc(s.payments.upi_vpa)}</b>${s.payments.upi_name ? ' (' + esc(s.payments.upi_name) + ')' : ''}, or at the temple counter.` : 'On the live site this shows the UPI QR and the Razorpay button.'}</p></div>` : ''}</div></section></main>`;
   $('#dv')?.addEventListener('click', async () => { await api('POST', `/api/r/${token}/verify`); renderDemoReceipt(token); });
 }
 

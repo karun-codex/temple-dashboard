@@ -165,6 +165,24 @@ plan a VPS (see docs/PLAN.md §9).
   checked from outside with the public key: every table refuses (401), staff functions refuse,
   the three public functions answer, the `app` schema is not exposed. The host is allowed in this
   cloud environment (owner approved).
+- **Live app on Supabase (step 2+3, 2026-12-19):** same screens, new backend `assets/js/sb.js` (same `/api/...`
+  paths as demo.js and PHP, mapped to Supabase tables with RLS and the RPCs). Addresses on Vercel:
+  `/t/{slug}/…` = a temple (vercel.json rewrites to `app.html`, built by `tools/build-demo.sh` with the
+  public URL + publishable key), `/platform` = console, `/` = the old demo (unchanged). Staff log in
+  with phone + password as `{phone}.{slug}@staff.invalid` (one Supabase Auth user per temple, session per
+  temple in localStorage `tc-sb:{slug}`, console session `tc-sb:_platform`). `api/sb.js` (Vercel Function,
+  env `SUPABASE_URL`, `SUPABASE_SECRET_KEY`; `?op=status` says only whether the key works) does what
+  needs the secret key: invites (`invite_info`, `invite_accept`, `team_add`, `team_invite`; token sha256
+  in `invite_tokens`, 72 h) and the platform console (`platform` acts me/list/create/get/save/domain_add/
+  domain_remove/invite/custodian_add/support). Platform admins = Auth users listed in `platform_admins`.
+  Support: hidden "Platform support" member per temple, random password rotated on each visit and sent
+  only to the signed-in admin, audit `support_in` shown to the custodian. Pictures: shrunk in the browser
+  and stored in settings for now (Storage bucket later). Online payments (Razorpay) not wired yet.
+  `0002_offering_guard.sql`: removing a whole temple is no longer blocked by the used-offering rule.
+- **Local full-stack test:** `supabase/tests/local-server.js` (stand-in for Supabase's gateway + Vercel,
+  fake local keys) with Docker GoTrue v2.170 + PostgREST v12.2 on local Postgres; `e2e-local.js` runs the
+  whole flow in Chromium (console, new temple, invite, custodian, offerings, receipts, reports, team,
+  devotee page, second temple kept apart, pause, support, all screens at 390/768/1024/1309/1440): all pass.
 - **Supabase step 1 done (schema):** `supabase/migrations/0001_init.sql` = tables, RLS on every table,
   receipts only through `create_receipt` / `cancel_receipt` / `mark_paid` (numbering + daily totals in
   one transaction), reports from `day_counts` / `day_money` (counter staff see only their own), anon key
@@ -183,6 +201,8 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Live app on Supabase: /t/{slug} temple app, /platform console, staff login, invites, support
+  (sb.js + Vercel Function api/sb.js); 0002 SQL; local full-stack browser test passes.
 - 2026-12-19: Supabase project created and schema applied; outside security check passed.
 - 2026-12-19: Supabase schema + security rules (`supabase/`), tested on local Postgres; §9 decisions
   recorded in the plan. Nothing created in Supabase yet.

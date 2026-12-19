@@ -231,6 +231,10 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Moving to a Mumbai project (ap-south-1): `ntzscpkrflwanxscnggu`, publishable key
+  `sb_publishable_ajwxN3Gk4f79h7A8G6pTpQ_OblG6wwz`. The build now follows Vercel's `SUPABASE_URL` (public keys of
+  both projects listed in tools/build-demo.sh), so changing the Vercel values + Redeploy moves browser and server
+  together. Sydney (`wrqovssgxelbwxofvaoj`) retires after the move.
 - 2026-12-19: 0003 applied to Supabase by the GitHub Action (first automatic database update).
 - 2026-12-19: Automatic database updates: GitHub Action tests SQL on a throw-away Postgres, then applies
   new migration files to Supabase (needs the SUPABASE_DB_URL secret). 0003 checks added.

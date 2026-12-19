@@ -36,8 +36,16 @@ cat > demo-build/index.html <<'HTML'
 HTML
 fi
 # Live app on Supabase: /t/{slug}/… and /platform (vercel.json sends them here). Public key only.
-SB_URL="${SB_URL:-https://wrqovssgxelbwxofvaoj.supabase.co}"
-SB_KEY="${SB_KEY:-sb_publishable_xYSlxWH61IOaMqSmjyw1BQ_Omz9SMDW}"
+# The project follows Vercel's SUPABASE_URL (the same value api/sb.js uses), so changing it in Vercel moves
+# the browser and the server together. Each project's publishable key is public and listed here.
+SB_URL="${SB_URL:-${SUPABASE_URL:-https://ntzscpkrflwanxscnggu.supabase.co}}"
+SB_URL="${SB_URL%/}"
+case "$SB_URL" in
+  *ntzscpkrflwanxscnggu*) DEF_KEY=sb_publishable_ajwxN3Gk4f79h7A8G6pTpQ_OblG6wwz ;; # Mumbai (2026-12-19)
+  *wrqovssgxelbwxofvaoj*) DEF_KEY=sb_publishable_xYSlxWH61IOaMqSmjyw1BQ_Omz9SMDW ;; # Sydney (first project, retiring)
+  *) DEF_KEY="${SUPABASE_PUBLISHABLE_KEY:-}" ;;
+esac
+SB_KEY="${SB_KEY:-$DEF_KEY}"
 cat > demo-build/app.html <<HTML
 <!DOCTYPE html>
 <html lang="ml">

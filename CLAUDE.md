@@ -158,7 +158,12 @@ plan a VPS (see docs/PLAN.md §9).
 - **Next:** move the backend to Supabase per `docs/SUPABASE-PLAN.md` (owner accepted §9: 3-month hot
   window, old links show "contact the temple", pilot up to 8 temples on Free, domain later). Waiting for
   the Supabase project (owner creates it with Google sign-in, Mumbai region).
-- **Supabase project (2026-12-19):** created by the owner (GitHub sign-in, Free, Mumbai, no GitHub
+- **Live Supabase project = Mumbai (since 2026-12-19):** `ntzscpkrflwanxscnggu` (ap-south-1), URL
+  `https://ntzscpkrflwanxscnggu.supabase.co`, publishable key `sb_publishable_ajwxN3Gk4f79h7A8G6pTpQ_OblG6wwz`.
+  Tables made by the GitHub Action (0001–0003); sign-up off; platform owner added by the owner; Vercel
+  `SUPABASE_URL` + `SUPABASE_SECRET_KEY` point here (status: secret, works). Checked from outside: every table
+  401, `app` schema not exposed. The Sydney project below is retired (owner to pause/delete it).
+- **First Supabase project, Sydney, retired (2026-12-19):** created by the owner (GitHub sign-in, Free, Mumbai, no GitHub
   integration). URL `https://wrqovssgxelbwxofvaoj.supabase.co`, publishable (public) key
   `sb_publishable_xYSlxWH61IOaMqSmjyw1BQ_Omz9SMDW` (safe in the browser). The secret / service_role key
   and DB password are never in chat or the repo. `0001_init.sql` applied by the owner in the SQL Editor;
@@ -231,6 +236,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Live app moved to the Mumbai project (tables, sign-up off, Vercel switched, checks pass).
 - 2026-12-19: Moving to a Mumbai project (ap-south-1): `ntzscpkrflwanxscnggu`, publishable key
   `sb_publishable_ajwxN3Gk4f79h7A8G6pTpQ_OblG6wwz`. The build now follows Vercel's `SUPABASE_URL` (public keys of
   both projects listed in tools/build-demo.sh), so changing the Vercel values + Redeploy moves browser and server

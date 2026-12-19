@@ -1,5 +1,5 @@
 // Public receipt page: confirm details, pay by Razorpay, show UPI QR.
-import qrcode from './qrcode.mjs';
+import qrcode from './qrcode.js';
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
 
 const card = document.getElementById('rp');

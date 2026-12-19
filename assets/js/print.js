@@ -2,7 +2,7 @@
 import { state } from './api.js';
 import { esc, money, niceDate, niceTime, sheet, toast } from './ui.js';
 import { STARS } from './i18n.js';
-import qrcode from './qrcode.mjs';
+import qrcode from './qrcode.js';
 
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
 

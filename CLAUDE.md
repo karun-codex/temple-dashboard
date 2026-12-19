@@ -45,7 +45,7 @@ assets/js/print.js     Slip grouping (smart / one / per name), slip HTML, printD
 assets/js/views/       counter, today, receipts, reports, offerings, expenses, team, settings, more
 assets/js/demo.js      In-browser demo backend (localStorage), used only by the static demo build
 assets/js/receipt-page.js  Public receipt page: confirm details, Razorpay checkout, UPI QR
-assets/js/qrcode.mjs   qrcode-generator (MIT, Kazuhiko Arase), vendored
+assets/js/qrcode.js   qrcode-generator (MIT, Kazuhiko Arase), vendored
 assets/css/app.css     Whole design system (mobile first, 760px rail, 900px two-pane counter, 1200px sidebar, print)
 assets/fonts/          Figtree (UI), Fraunces (temple names, slips), Manjari Malayalam 400/700 (SMC, OFL)
 tools/seed-local.php   Local only: sample temples mahadeva.localhost + devi.localhost, staff, platform admin
@@ -121,8 +121,10 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay**, needs the temple's test keys), today, receipts, reports (summary, priest list, month),
   expenses, offerings + deities, settings (names, captions, phone, theme presets + colours, logo,
   picture, slips, language, expense categories, payments).
-- Preview link: the static demo build published as a claude.ai artifact (private to the owner until shared).
-  Republish after front-end changes: `tools/build-demo.sh`, then publish `demo-build/` files.
+- Preview link: https://claude.ai/artifact/3zxiBETfFT1K75nWVZwY8Q (artifact slug 184a0132-a879-43c5-a42b-678e4d92f2b9,
+  static demo, private to the owner until they share it from claude.ai). Demo logins: 9000000001 / temple123 (custodian),
+  9000000003 / temple123 (counter). Update after front-end changes: `tools/build-demo.sh`, copy `demo-build/` to the
+  session scratchpad (the publisher only reads files there), then publish the files to the same slug.
 - Not deployed to a server yet; the product domain is not chosen yet.
 - Phase 2 ideas (not built): offline counter queue, public self-booking page, WhatsApp Business API,
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.

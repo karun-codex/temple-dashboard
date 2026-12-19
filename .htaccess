@@ -1,0 +1,21 @@
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(app|storage|docs|tools)(/|$) - [F,L]
+  RewriteRule (^|/)\.(?!well-known) - [F,L]
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^(assets|uploads)/ - [L]
+  RewriteRule ^ index.php [L,QSA]
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.(woff2|svg|png|webp|jpg)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+  # Scripts and styles: always check for a newer copy after a deploy.
+  <FilesMatch "\.(css|js|mjs)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+AddType application/javascript .mjs
+AddType font/woff2 .woff2

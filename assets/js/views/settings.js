@@ -1,0 +1,131 @@
+// Settings: temple details, look (colours, logo, picture), slips, language, expense categories, payments.
+import { state, get, put, api } from '../api.js';
+import { $, esc, icon, toast, busy, can } from '../ui.js';
+import { t } from '../i18n.js';
+import { applyTheme, renderFrame } from '../shell.js';
+
+let root, S, info;
+
+export async function render(el) {
+  root = el;
+  info = await get('/api/settings');
+  S = structuredClone(info.temple.settings);
+  const name = info.temple.name;
+  const P = info.payments;
+  el.innerHTML = `<div class="page-head"><div><h1>${esc(t('Settings'))}</h1><p>Everything here shows on the login, slips and receipt links.</p></div></div>
+  <div class="set-grid">
+  <form class="set-sec" data-sec="temple"><h2>${esc(t('Temple'))}</h2>
+    <div class="grid2"><label>Temple name (English)<input name="name" required maxlength="160" value="${esc(name)}"></label>
+      <label>ക്ഷേത്രത്തിന്റെ പേര് (മലയാളം)<input name="name_ml" lang="ml" maxlength="200" value="${esc(S.name_ml)}"></label></div>
+    <div class="grid2"><label>Short name <span class="hint">top bar and phone icon</span><input name="short" maxlength="40" value="${esc(S.short)}"></label>
+      <label>Place<input name="place" maxlength="120" value="${esc(S.place)}" placeholder="e.g. Kottarakkara, Kollam"></label></div>
+    <div class="grid2"><label>Caption (English)<input name="caption" maxlength="200" value="${esc(S.caption)}"></label>
+      <label>Caption (മലയാളം)<input name="caption_ml" lang="ml" maxlength="240" value="${esc(S.caption_ml)}"></label></div>
+    <div class="grid2"><label>Office phone<input name="phone" type="tel" maxlength="40" value="${esc(S.phone)}"></label>
+      <label>Address<input name="address" maxlength="300" value="${esc(S.address)}"></label></div>
+    <button class="btn primary">${esc(t('Save'))}</button></form>
+
+  <form class="set-sec" data-sec="look"><h2>${esc(t('Look'))}</h2><p class="muted">Pick a Kerala tone, or any colour. You see it change right away.</p>
+    <div class="swatches" role="group" aria-label="Colour themes">${Object.entries(info.themes).map(([k, v]) => `<button class="swatch" type="button" data-theme="${k}" aria-pressed="${S.theme.preset === k}" style="--sw-accent:${v.accent}"><i style="background:${v.primary}"></i>${esc(v.label)}</button>`).join('')}</div>
+    <div class="row"><label class="row" style="font-weight:600">Main colour <input type="color" name="primary" value="${esc(S.theme.primary)}"></label>
+      <label class="row" style="font-weight:600">Brass / accent <input type="color" name="accent" value="${esc(S.theme.accent)}"></label></div>
+    <div class="img-field"><span class="prev" id="pv-logo" style="background-image:${S.logo ? `url('${esc(S.logo)}')` : 'none'}"></span>
+      <div class="stack" style="gap:6px"><strong>Logo</strong><span class="muted small">Square works best. Also used as the phone app icon.</span>
+        <div class="row"><label class="btn small">Upload<input type="file" accept="image/png,image/jpeg,image/webp" data-up="logo" class="sr"></label>${S.logo ? '<button class="btn small ghost" type="button" data-clear="logo">Remove</button>' : ''}</div></div></div>
+    <div class="img-field"><span class="prev wide" id="pv-hero" style="background-image:${S.hero ? `url('${esc(S.hero)}')` : 'none'}"></span>
+      <div class="stack" style="gap:6px"><strong>Main picture</strong><span class="muted small">The temple, gopuram or deity. Shown behind the name on the sign-in page.</span>
+        <div class="row"><label class="btn small">Upload<input type="file" accept="image/png,image/jpeg,image/webp" data-up="hero" class="sr"></label>${S.hero ? '<button class="btn small ghost" type="button" data-clear="hero">Remove</button>' : ''}</div></div></div>
+    <button class="btn primary">${esc(t('Save'))}</button></form>
+
+  <form class="set-sec" data-sec="slips"><h2>${esc(t('Slips'))}</h2>
+    <div class="grid2"><label>Language on slips<select name="lang"><option value="both" ${S.receipt.lang === 'both' ? 'selected' : ''}>Malayalam and English</option><option value="ml" ${S.receipt.lang === 'ml' ? 'selected' : ''}>Malayalam</option><option value="en" ${S.receipt.lang === 'en' ? 'selected' : ''}>English</option></select></label>
+      <label>Paper<select name="paper"><option value="80" ${S.receipt.paper === '80' ? 'selected' : ''}>Thermal 80 mm</option><option value="58" ${S.receipt.paper === '58' ? 'selected' : ''}>Thermal 58 mm</option><option value="a4" ${S.receipt.paper === 'a4' ? 'selected' : ''}>A4 / normal printer</option></select></label></div>
+    <div class="grid2"><label>Top line <span class="hint">e.g. ഓം നമഃ ശിവായ</span><input name="header" maxlength="200" value="${esc(S.receipt.header)}"></label>
+      <label>Bottom line<input name="footer" maxlength="200" value="${esc(S.receipt.footer)}" placeholder="Please keep this slip"></label></div>
+    <label>Receipt number prefix <span class="hint">letters only, e.g. SMT → SMT-2627-41</span><input name="prefix" maxlength="8" value="${esc(S.receipt.prefix)}" style="text-transform:uppercase"></label>
+    <label class="check"><input type="checkbox" name="link_qr" ${S.receipt.link_qr ? 'checked' : ''}> <span>Print a QR code on the slip that opens the receipt link</span></label>
+    <button class="btn primary">${esc(t('Save'))}</button></form>
+
+  <form class="set-sec" data-sec="lang"><h2>${esc(t('Language'))}</h2><p class="muted">Language of the staff app.</p>
+    <div class="seg" role="radiogroup"><label><input type="radio" name="ui_lang" value="ml" ${S.ui_lang === 'ml' ? 'checked' : ''}><span lang="ml">മലയാളം</span></label><label><input type="radio" name="ui_lang" value="en" ${S.ui_lang === 'en' ? 'checked' : ''}><span>English</span></label></div>
+    <h2 style="margin-top:8px">Expense categories</h2><label>One per line<textarea name="cats" rows="6">${esc(S.expense_categories.join('\n'))}</textarea></label>
+    <button class="btn primary">${esc(t('Save'))}</button></form>
+
+  ${P ? `<form class="set-sec" data-sec="pay"><h2>${esc(t('Payments'))}</h2><p class="muted">Cash always works. Money from UPI and Razorpay goes straight to this temple's own account.</p>
+    <div class="stack" style="gap:6px"><p style="font-weight:600;color:var(--ink-2);font-size:.9rem">At the counter</p><div class="row">
+      <label class="check"><input type="checkbox" checked disabled> <span>Cash</span></label>
+      <label class="check"><input type="checkbox" name="m_upi" ${P.methods.includes('upi') ? 'checked' : ''}> <span>UPI QR</span></label>
+      <label class="check"><input type="checkbox" name="m_card" ${P.methods.includes('card') ? 'checked' : ''}> <span>Card (machine)</span></label></div></div>
+    <div class="grid2"><label>Temple UPI ID<input name="upi_vpa" value="${esc(P.upi_vpa)}" placeholder="templename@sbi" autocapitalize="off" spellcheck="false"></label>
+      <label>Name shown in UPI apps<input name="upi_name" value="${esc(P.upi_name)}"></label></div>
+    <details ${P.razorpay_key_id ? 'open' : ''}><summary style="font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center">Razorpay (online payment by link)</summary>
+      <div class="stack" style="margin-top:8px"><p class="muted small">In Razorpay: Account &amp; Settings → API Keys. Use the temple's own Razorpay account.</p>
+      <label>Key ID<input name="razorpay_key_id" value="${esc(P.razorpay_key_id)}" placeholder="rzp_live_…" autocapitalize="off" spellcheck="false"></label>
+      <label>Key secret <span class="hint">${P.razorpay_secret_set ? 'saved · type only to change' : 'stored encrypted'}</span><input name="razorpay_secret" type="password" autocomplete="off" placeholder="${P.razorpay_secret_set ? '••••••••' : ''}"></label>
+      <label>Webhook secret <span class="hint">${P.webhook_secret_set ? 'saved' : 'optional, recommended'}</span><input name="webhook_secret" type="password" autocomplete="off" placeholder="${P.webhook_secret_set ? '••••••••' : ''}"></label>
+      <p class="small">Webhook address for Razorpay (events: payment.captured, order.paid):<br><span class="mono break">${esc(P.webhook_url)}</span></p>
+      <label class="check"><input type="checkbox" name="razorpay_on" ${P.razorpay_on ? 'checked' : ''}> <span>Switch on online payment on receipt links</span></label>
+      ${P.razorpay_key_id ? '<label class="check"><input type="checkbox" name="clear_razorpay"> <span>Remove the Razorpay keys</span></label>' : ''}</div></details>
+    <button class="btn primary">${esc(t('Save'))}</button></form>` : ''}
+
+  <section class="set-sec"><h2>Address of this app</h2>
+    <p>Always works: <span class="mono break">${esc(info.default_address)}</span></p>
+    ${info.domains.length ? `<p>Own domain: ${info.domains.map(d => `<span class="mono">${esc(d)}</span>`).join(', ')}</p>` : '<p class="muted small">Want your own domain (like yourtemple.com)? Ask support to link it.</p>'}
+    <p class="muted small">Receipt links and payment pages always use the address the staff are on.</p></section>
+  </div>`;
+  wire();
+}
+
+function wire() {
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.theme) {
+      const th = info.themes[b.dataset.theme];
+      S.theme = { preset: b.dataset.theme, primary: th.primary, accent: th.accent };
+      root.querySelector('[name=primary]').value = th.primary; root.querySelector('[name=accent]').value = th.accent;
+      root.querySelectorAll('[data-theme]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      preview();
+    }
+    if (b.dataset.clear) { S[b.dataset.clear] = ''; $('#pv-' + b.dataset.clear, root).style.backgroundImage = 'none'; b.remove(); }
+  });
+  root.addEventListener('input', (e) => {
+    if (e.target.type === 'color') { S.theme[e.target.name] = e.target.value; S.theme.preset = 'custom'; root.querySelectorAll('[data-theme]').forEach(x => x.setAttribute('aria-pressed', 'false')); preview(); }
+  });
+  root.addEventListener('change', async (e) => {
+    const k = e.target.dataset?.up; if (!k || !e.target.files[0]) return;
+    const fd = new FormData(); fd.append('file', e.target.files[0]);
+    const lbl = e.target.closest('label'); lbl.classList.add('busy'); lbl.firstChild.textContent = 'Uploading…';
+    try { const r = await api('POST', '/api/upload?kind=' + k, fd); S[k] = r.url; $('#pv-' + k, root).style.backgroundImage = `url('${r.url}')`; toast('Picture ready. Press Save.'); }
+    catch (x) { toast(x.message, true); }
+    finally { lbl.firstChild.textContent = 'Upload'; e.target.value = ''; }
+  });
+  root.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, sec = f.dataset.sec, b = f.querySelector('button.primary');
+    let body;
+    if (sec === 'temple') body = Object.fromEntries(new FormData(f));
+    if (sec === 'look') body = { theme: S.theme, logo: S.logo, hero: S.hero };
+    if (sec === 'slips') body = { receipt: { lang: f.lang.value, paper: f.paper.value, header: f.header.value, footer: f.footer.value, prefix: f.prefix.value, link_qr: f.link_qr.checked } };
+    if (sec === 'lang') body = { ui_lang: f.ui_lang.value, expense_categories: f.cats.value.split('\n') };
+    busy(b, true);
+    try {
+      if (sec === 'pay') {
+        await put('/api/settings/payments', { methods: ['cash', ...(f.m_upi.checked ? ['upi'] : []), ...(f.m_card.checked ? ['card'] : [])], upi_vpa: f.upi_vpa.value.trim(), upi_name: f.upi_name.value,
+          razorpay_key_id: f.razorpay_key_id.value.trim(), razorpay_secret: f.razorpay_secret.value, webhook_secret: f.webhook_secret.value, razorpay_on: f.razorpay_on.checked, clear_razorpay: f.clear_razorpay?.checked });
+        const r = await get('/api/boot').catch(() => null);
+        if (r?.temple) state.temple = r.temple;
+        toast(t('Saved')); return render(root);
+      }
+      const r = await put('/api/settings', body);
+      state.temple = r.temple; applyTheme();
+      if (sec !== 'slips') renderFrame(), (document.querySelector('#view')?.replaceWith(root)), markSettings();
+      toast(t('Saved'));
+    } catch (x) { toast(x.message, true); }
+    finally { busy(b, false); }
+  });
+}
+function markSettings() { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === 'settings' ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
+function preview() {
+  const r = document.documentElement.style;
+  r.setProperty('--brand', S.theme.primary); r.setProperty('--accent', S.theme.accent);
+}

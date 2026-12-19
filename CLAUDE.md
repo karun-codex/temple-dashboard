@@ -1,0 +1,133 @@
+# Temple Counter · project guide
+
+A multi-temple web app (SaaS) for Kerala temples: the counter books offerings (vazhipadu)
+by name and birth star, prints slips, shares receipts on WhatsApp, and keeps daily lists,
+a priest list, expenses and reports. Every temple has its own address, staff, offerings,
+payments and look. Built for phones and tablets first; computers get the same app with a sidebar.
+
+> **Standing rule:** update this file after every change to the app or its deployment, and
+> commit it with that change. Keep "Current state" and "Change log" accurate.
+
+## How the owner works (read first)
+- The owner (harahut creative space) writes in **Malayalam and English**. Explain changes in plain
+  language with a short checklist of what was done and verified.
+- No local setup or manual coding steps for the owner: make changes in this repo and push.
+- **Never change DNS, hosting or account settings, never enter credentials.** Give exact steps instead.
+- Never put passwords, keys or tokens in the repo (`app/config.local.php` is git-ignored).
+- Demo or sample content must be clearly marked as demo/sample.
+- After every change, test in a real browser at **390 (phone), 768 and 1024 (tablet), 1309 and 1440
+  (computer)**: console errors, horizontal scroll, layout. Send screenshots.
+- The plan and the suggestions given to the owner are in `docs/PLAN.md`.
+
+## Stack
+Plain **PHP 8.1+** (uses `never` return type) with **MySQL** on the server, **SQLite** for local
+testing (same code, `app/core.php` handles both). No framework, no build step. Front end: plain
+JavaScript ES modules, one app shell, PWA manifest per temple.
+
+```
+index.php              Front controller: host → temple; /api/*, /r/{token}, /invite/{token} (app), /manifest.webmanifest,
+                       /icon-192.png, /sw.js, /healthz; platform host → /platform; unknown host → "No temple at this address"
+.htaccess              Rewrite to index.php; blocks app/, storage/, docs/, tools/; scripts/styles no-cache
+app/config.php         Defaults; real values in app/config.local.php (copy app/config.sample.php)
+app/core.php           PDO (MySQL/SQLite), schema migrations (meta.schema), helpers, JSON responses, libsodium seal/unseal
+app/tenant.php         current_temple() by host (temple_domains, else {slug}.{base_domain}), THEMES, default_settings()
+app/auth.php           DB sessions tied to one temple, host-only cookie, CSRF (X-CSRF header), roles, lockout
+app/api.php            Temple API: boot, login, invite, me, offerings, deities, reports, expenses, team, settings, upload, people
+app/receipts.php       Receipts (create with per-temple FY numbering), list/search, cancel, paid; public link API; Razorpay order/verify/webhook
+app/platform.php       Platform team pages (server-rendered): setup key → first admin, sign in, temples, domains, custodian invite
+app/views/             shell.php (app shell, boot JSON), receipt.php (public receipt page), manifest.php, no-temple.php
+assets/js/app.js       Entry only (imports shell.js; never import app.js elsewhere or modules load twice)
+assets/js/shell.js     Boot, theme, router, nav, login, invite, account sheet, loadOfferings(), demo receipt view
+assets/js/api.js       fetch wrapper (or demo store), shared state
+assets/js/ui.js        esc/html, money, dates, icons, Kerala roof SVG, sheet (dialog), toast, confirm, CSV download, curPath/setUrl
+assets/js/i18n.js      Malayalam/English labels, 27 stars (ml, en, search aliases), findStars()
+assets/js/print.js     Slip grouping (smart / one / per name), slip HTML, printDoc, WhatsApp text/link, UPI link, QR, priest list, day sheet
+assets/js/views/       counter, today, receipts, reports, offerings, expenses, team, settings, more
+assets/js/demo.js      In-browser demo backend (localStorage), used only by the static demo build
+assets/js/receipt-page.js  Public receipt page: confirm details, Razorpay checkout, UPI QR
+assets/js/qrcode.mjs   qrcode-generator (MIT, Kazuhiko Arase), vendored
+assets/css/app.css     Whole design system (mobile first, 760px rail, 900px two-pane counter, 1200px sidebar, print)
+assets/fonts/          Figtree (UI), Fraunces (temple names, slips), Manjari Malayalam 400/700 (SMC, OFL)
+tools/seed-local.php   Local only: sample temples mahadeva.localhost + devi.localhost, staff, platform admin
+tools/build-demo.sh    Builds demo-build/ (static demo, no server) for the preview link
+```
+
+## Multi-tenancy and security (do not weaken)
+- A temple is chosen **only by the host**: `temple_domains.host` (custom domains, `www.` stripped) or
+  `{slug}.{base_domain}`. Unknown host → 404 page.
+- Every query carries `temple_id` of the current host. Never take a temple id from the request body.
+- Login checks phone + password **only among that temple's users** (`UNIQUE(temple_id, phone)`).
+  A session row stores `temple_id`; `current_session('staff')` refuses it on any other temple's host.
+  Cookies are host-only (no Domain attribute).
+- Nobody signs up. The platform team creates a temple and its custodian; the custodian adds staff
+  (Team). New staff get a one-use invite link (72 h, stored as SHA-256) to set their own password.
+- Roles: `custodian` (all + team + payments) > `manager` (offerings, deities, expenses, month report,
+  cancel receipts, settings) > `counter` (counter, receipts, today/reports for own collection only).
+- 5 wrong passwords lock that login for 15 min. CSRF token on every change. Strict CSP (Razorpay
+  checkout hosts allowed). Razorpay secrets are sealed with libsodium (`app_key` in config.local.php).
+- Old receipts are never deleted: cancel keeps them (excluded from totals and the priest list).
+  An offering already used is only switched off, not deleted.
+
+## Data model (money in paise, integers)
+`temples` (slug, name, status, settings JSON, pay = sealed secrets) · `temple_domains` · `users` ·
+`platform_admins` · `sessions` · `deities` · `offerings` (name, name_ml, price, print_mode combined/separate,
+deity_id, needs_star, active, sort, uses) · `counters` (temple_id, fy → last number) · `receipts`
+(fy, no, puja_date, created_at, created_by, total, method cash/upi/card/online, pay_status paid/pending,
+status active/cancelled, phone, token, verified_at …) · `receipt_people` (name, star 0–27) ·
+`receipt_items` (snapshot of name/price/print_mode, qty, amount, puja_date) · `expenses` · `payments` (Razorpay orders) · `audit`.
+Receipt code = `{prefix}-{FY e.g. 2627}-{no}`; numbers restart each financial year (April).
+Schema changes: add a new numbered step in `migrate()` (`app/core.php`); never edit an applied step.
+
+## Behaviour notes
+- **Puja date vs collected date:** priest list uses `puja_date`; cash reports default to the day the
+  money came in (`created_at`). Today/Reports have a toggle.
+- **Slips:** Smart = all "own slip" offerings (`print_mode = separate`) each on their own slip, the rest of
+  the family on one slip; One slip; Per name. Paper 58/80 mm or A4 (Settings → Slips). QR on the first
+  slip opens the receipt link.
+- **Receipt link** `/r/{token}` on the temple's own host: devotee taps "Details are correct" (sets
+  `verified_at`) and, if not paid, pays by UPI app/QR or Razorpay (if switched on).
+- **UPI QR** at the counter uses the temple's UPI ID; staff confirm "Payment received" (a static UPI ID
+  cannot report back). Razorpay confirms by signature and by webhook `/api/razorpay/webhook`.
+- **Phone recall:** typing a 10-digit phone at the counter offers earlier names + stars for that number.
+- Counter cart is kept in sessionStorage per host, so a reload does not lose it.
+- Demo mode (`boot.demo`): hash routes (`#/counter`), print/WhatsApp/download show preview sheets
+  (the hosted preview frame blocks them).
+
+## Local testing
+```
+php tools/seed-local.php
+php -S 0.0.0.0:8080 index.php
+```
+Open http://mahadeva.localhost:8080 (9000000001 / temple123 custodian, 9000000002 manager,
+9000000003 counter), http://devi.localhost:8080 (9000000009) and http://localhost:8080/platform
+(admin@example.com / platform123). Chromium resolves `*.localhost` by itself; with Playwright add
+`--host-resolver-rules=MAP *.localhost 127.0.0.1`.
+
+## Deployment (Hostinger shared hosting, to be done by the owner)
+1. hPanel → Databases → create a MySQL database and user.
+2. Upload/deploy this repo to `public_html` of the product domain (Git deploy, like harahut).
+3. Create `app/config.local.php` from `app/config.sample.php` (File Manager): DB details,
+   `base_domain`, `platform_host`, `app_key`, `setup_key_hash`, `https => true`. Set PHP 8.2+.
+4. DNS: wildcard `*.<product-domain>` A/CNAME to the hosting, and a wildcard SSL certificate
+   (or add each temple sub-domain). Open `https://<platform_host>/platform`, enter the setup key.
+5. Custom temple domain: point its DNS to the hosting, add it as a parked/alias domain of the same
+   site in hPanel, then add it in Platform → temple → Addresses.
+Tables are created automatically on the first request. For ~200 temples with heavy daily use,
+plan a VPS (see docs/PLAN.md §9).
+
+## Current state / open items
+- v1 built and tested locally (2026-12-19): platform admin, temple login, team + invites, counter,
+  slips, WhatsApp, receipt link + verify, UPI QR, Razorpay (code written; **not tested against
+  Razorpay**, needs the temple's test keys), today, receipts, reports (summary, priest list, month),
+  expenses, offerings + deities, settings (names, captions, phone, theme presets + colours, logo,
+  picture, slips, language, expense categories, payments).
+- Preview link: the static demo build published as a claude.ai artifact (private to the owner until shared).
+  Republish after front-end changes: `tools/build-demo.sh`, then publish `demo-build/` files.
+- Not deployed to a server yet; the product domain is not chosen yet.
+- Phase 2 ideas (not built): offline counter queue, public self-booking page, WhatsApp Business API,
+  Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
+
+## Change log (newest first)
+- 2026-12-19: First version: work plan (docs/PLAN.md), PHP + MySQL/SQLite multi-temple backend, platform
+  admin, staff app (counter, today, receipts, reports, offerings, expenses, team, settings), slips,
+  WhatsApp sharing, receipt verify/pay link, UPI QR, Razorpay, static demo for the preview link.

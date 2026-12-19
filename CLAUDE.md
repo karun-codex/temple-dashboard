@@ -155,6 +155,8 @@ plan a VPS (see docs/PLAN.md §9).
   the owner imported the repo in Vercel (Hobby plan, team karun-codex, 2026-12-19). Live demo:
   https://temple-dashboard-rosy.vercel.app/ (redeploys on every push to `main`). The PHP backend does
   not run there.
+- **Next:** move the backend to Supabase per `docs/SUPABASE-PLAN.md` (waiting for the owner's
+  answers in §9 and the Supabase project).
 - Not deployed to a server yet; the product domain is not chosen yet (`templecounter.in` in the demo is
   only an example). Owner plans Vercel or Netlify later: neither runs this PHP + MySQL backend as is
   (Netlify has no PHP; Vercel only through a community runtime with no lasting files). Before moving,
@@ -164,6 +166,8 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: docs/SUPABASE-PLAN.md: plan to move the backend to Supabase (Auth per temple, RLS,
+  compact receipts, monthly gzip archives, free-plan limits); nothing created in Supabase yet.
 - 2026-12-19: Live demo on Vercel: https://temple-dashboard-rosy.vercel.app/
 - 2026-12-19: `vercel.json` added so Vercel can build and serve the static demo as a live preview.
 - 2026-12-19: Counter "Same for all names" mode (offerings first, then many names); platform support

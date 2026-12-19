@@ -199,6 +199,11 @@ plan a VPS (see docs/PLAN.md §9).
   `migrate.sh` keeps applied names in `app.migrations` (first run marks 0001/0002 as done, since they were
   run by hand), applies each new file once in one transaction (all or nothing). New migration files must be
   safe to run twice. No more pasting SQL into the SQL Editor once the secret is set.
+  **Working since 2026-12-19:** secret set by the owner, first automatic run applied 0003. The pooler
+  host is `aws-1-ap-southeast-2.pooler.supabase.com` (Sydney region, not Mumbai as noted earlier).
+  `migrate.sh` %-encodes the password itself (any characters work) and prints only user, host and password
+  length. Never print or parse-and-raise on the secret in a workflow: an earlier check's error message put a
+  password fragment in a log (log deleted, owner told to change the password).
 - **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
   `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
   box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
@@ -226,6 +231,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: 0003 applied to Supabase by the GitHub Action (first automatic database update).
 - 2026-12-19: Automatic database updates: GitHub Action tests SQL on a throw-away Postgres, then applies
   new migration files to Supabase (needs the SUPABASE_DB_URL secret). 0003 checks added.
 - 2026-12-19: Forgot password (email link), sign in with email, staff/custodian email + phone change,

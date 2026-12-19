@@ -115,6 +115,7 @@ function drawTiles() {
       ${o.print_mode === 'separate' ? `<span class="tag">${esc(t('Own slip'))}</span>` : ''}
       ${n ? `<span class="qty">${n}</span>` : ''}</button>`;
   }).join('') + `<button class="tile add" type="button" id="custom">${icon('plus')}<span>${esc(t('Other offering'))}</span></button>`
+    + (!(state.offerings || []).some(o => o.active) && !q ? `<div class="setup-note"><p><strong>No offerings yet.</strong> A new temple starts empty.</p>${can('manager') ? `<p class="muted small">Add Archana, Pushpanjali and your other offerings with their prices once, and they appear here as tiles.</p><a class="btn primary small" href="/offerings" data-link>Add offerings</a>` : '<p class="muted small">Ask your manager or custodian to add the offerings list.</p>'}</div>` : '')
     + (!list.length && q ? `<p class="muted" style="grid-column:1/-1">No offering called “${esc(q)}”. Use <b>${esc(t('Other offering'))}</b> to add it.</p>` : '');
 }
 function drawTotals() {

@@ -2,7 +2,9 @@
 // Used for the preview link. Data stays in this browser only (localStorage).
 import { ApiError, state } from './api.js';
 
-const KEY = 'tc-demo-v2';
+const V = 'tc-demo-v3';
+export const BASE = 'templecounter.in'; // example product domain, shown in the demo only
+const CATS = ['Shanthi / priest salary', 'Staff salary', 'Pooja materials', 'Flowers and garlands', 'Oil and ghee', 'Electricity and water', 'Festival (utsavam)', 'Maintenance', 'Annadanam', 'Other'];
 const THEMES = {
   kumkum: { primary: '#8c1c13', accent: '#c8962e', label: 'Kumkum' }, chandanam: { primary: '#7a4a22', accent: '#d6a24a', label: 'Chandanam' },
   thulasi: { primary: '#2c5a37', accent: '#b98f2c', label: 'Thulasi' }, kasavu: { primary: '#2a2520', accent: '#b8892b', label: 'Kasavu' },
@@ -15,9 +17,25 @@ const today = () => iso(new Date());
 const fy = () => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
 const tok = () => Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 6);
 const fail = (m, s = 400) => { throw new ApiError(m, s); };
-let db;
+const appUrl = () => location.href.split('#')[0];
+let db, host = null, reg;
 
-function seed() {
+// What a brand-new temple gets on the live server too (app/tenant.php default_settings): no offerings, no receipts.
+function defaultSettings() {
+  return { name_ml: '', short: '', caption: '', caption_ml: '', phone: '', address: '', place: '', logo: '', hero: '',
+    theme: { preset: 'kumkum', primary: THEMES.kumkum.primary, accent: THEMES.kumkum.accent },
+    receipt: { lang: 'both', paper: '80', header: '', footer: '', prefix: '', link_qr: true }, ui_lang: 'ml', expense_categories: [...CATS],
+    payments: { upi_vpa: '', upi_name: '', razorpay_key_id: '', razorpay_on: false, methods: ['cash', 'upi', 'card'] } };
+}
+function emptyTemple(id, slug, name, settings = {}) {
+  return { temple: { id, slug, name, status: 'active', settings: { ...defaultSettings(), ...settings } }, users: [], offerings: [], deities: [], receipts: [], expenses: [], counter: 0, ids: { r: 0, p: 0, i: 0, e: 0, o: 0, d: 0, u: 0 }, session: null };
+}
+const tkey = (slug) => `${V}:t:${slug}`;
+function readTemple(slug) { try { return JSON.parse(localStorage.getItem(tkey(slug))); } catch (e) { return null; } }
+function writeTemple(slug, data) { try { localStorage.setItem(tkey(slug), JSON.stringify(data)); } catch (e) {} }
+function persist() { if (host && db) writeTemple(host, db); try { localStorage.setItem(`${V}:platform`, JSON.stringify(reg)); } catch (e) {} }
+
+function seedMahadeva() {
   const O = [
     ['Pushpanjali', 'പുഷ്പാഞ്ജലി', 30, 'combined', 1], ['Archana', 'അർച്ചന', 20, 'combined', 1], ['Ganapathi Homam', 'ഗണപതി ഹോമം', 150, 'separate', 2],
     ['Neyvilakku', 'നെയ്‌വിളക്ക്', 20, 'combined', 1], ['Palpayasam', 'പാൽപ്പായസം', 60, 'combined', 1], ['Neypayasam', 'നെയ്‌പ്പായസം', 80, 'combined', 1],
@@ -26,25 +44,21 @@ function seed() {
     ['Choroonu', 'ചോറൂണ്', 150, 'separate', 1], ['Ennabhishekam', 'എണ്ണ അഭിഷേകം', 40, 'combined', 4], ['Sarkkara Payasam', 'ശർക്കര പായസം', 70, 'combined', 3],
     ['Vidyarambham', 'വിദ്യാരംഭം', 100, 'separate', 3],
   ];
-  const deities = [{ id: 1, name: 'Mahadeva', name_ml: 'മഹാദേവൻ' }, { id: 2, name: 'Ganapathi', name_ml: 'ഗണപതി' }, { id: 3, name: 'Bhagavathi', name_ml: 'ഭഗവതി' }, { id: 4, name: 'Ayyappan', name_ml: 'അയ്യപ്പൻ' }];
-  const offerings = O.map((o, i) => ({ id: i + 1, name: o[0], name_ml: o[1], price: o[2] * 100, print_mode: o[3], deity_id: o[4], category: '', needs_star: 1, active: 1, sort: i, uses: 0 }));
-  const users = [
+  db = emptyTemple(1, 'mahadeva', 'Sree Mahadeva Temple', {
+    name_ml: 'ശ്രീ മഹാദേവ ക്ഷേത്രം', short: 'Mahadeva', caption: 'Demo temple · try the counter', caption_ml: 'ഡെമോ ക്ഷേത്രം · കൗണ്ടർ പരീക്ഷിച്ചു നോക്കൂ', place: 'Demo · Kerala',
+    receipt: { lang: 'both', paper: '80', header: 'ഓം നമഃ ശിവായ', footer: 'Please keep this slip', prefix: 'SMT', link_qr: true },
+    payments: { upi_vpa: 'demotemple@upi', upi_name: 'Sree Mahadeva Temple (demo)', razorpay_key_id: '', razorpay_on: false, methods: ['cash', 'upi', 'card'] },
+  });
+  db.deities = [{ id: 1, name: 'Mahadeva', name_ml: 'മഹാദേവൻ' }, { id: 2, name: 'Ganapathi', name_ml: 'ഗണപതി' }, { id: 3, name: 'Bhagavathi', name_ml: 'ഭഗവതി' }, { id: 4, name: 'Ayyappan', name_ml: 'അയ്യപ്പൻ' }];
+  db.offerings = O.map((o, i) => ({ id: i + 1, name: o[0], name_ml: o[1], price: o[2] * 100, print_mode: o[3], deity_id: o[4], category: '', needs_star: 1, active: 1, sort: i, uses: 0 }));
+  db.users = [
     { id: 1, name: 'Demo Custodian', phone: '9000000001', role: 'custodian', active: 1, pass: 'temple123', last_login: null },
     { id: 2, name: 'Demo Manager', phone: '9000000002', role: 'manager', active: 1, pass: 'temple123', last_login: null },
     { id: 3, name: 'Demo Counter', phone: '9000000003', role: 'counter', active: 1, pass: 'temple123', last_login: null },
   ];
-  db = {
-    temple: { id: 1, slug: 'demo', name: 'Sree Mahadeva Temple', status: 'active', settings: {
-      name_ml: 'ശ്രീ മഹാദേവ ക്ഷേത്രം', short: 'Mahadeva', caption: 'Demo temple · try the counter', caption_ml: 'ഡെമോ ക്ഷേത്രം · കൗണ്ടർ പരീക്ഷിച്ചു നോക്കൂ',
-      phone: '', address: '', place: 'Demo · Kerala', logo: '', hero: '',
-      theme: { preset: 'kumkum', primary: THEMES.kumkum.primary, accent: THEMES.kumkum.accent },
-      receipt: { lang: 'both', paper: '80', header: 'ഓം നമഃ ശിവായ', footer: 'Please keep this slip', prefix: 'SMT', link_qr: true },
-      ui_lang: 'ml', expense_categories: ['Shanthi / priest salary', 'Staff salary', 'Pooja materials', 'Flowers and garlands', 'Oil and ghee', 'Electricity and water', 'Festival (utsavam)', 'Maintenance', 'Annadanam', 'Other'],
-      payments: { upi_vpa: 'demotemple@upi', upi_name: 'Sree Mahadeva Temple (demo)', razorpay_on: false, methods: ['cash', 'upi', 'card'] },
-    } },
-    users, offerings, deities, receipts: [], expenses: [], counter: 0, ids: { r: 0, p: 0, i: 0, e: 0, o: offerings.length, d: 4, u: 3 }, session: null,
-  };
-  // Sample bookings so the lists are not empty (demo names).
+  db.ids = { r: 0, p: 0, i: 0, e: 0, o: db.offerings.length, d: 4, u: 3 };
+  const users = db.users;
+  // Sample bookings so the lists are not empty (demo names). Only this demo temple has them.
   const names = [['Anil Kumar', 1], ['Sreeja', 4], ['Arjun', 22], ['Lakshmi', 13], ['Gopika', 8], ['Rajan Pillai', 19], ['Meera', 27], ['Vishnu', 6], ['Devika', 11], ['Harikrishnan', 15], ['Parvathy', 3], ['Suresh', 24]];
   const t0 = today();
   for (let k = 0; k < 18; k++) {
@@ -56,18 +70,39 @@ function seed() {
   }
   [['Pooja materials', 'Camphor, incense, kumkum', 184000], ['Oil and ghee', 'Ghee for 15 days', 420000], ['Electricity and water', 'KSEB bill', 238000], ['Flowers and garlands', 'Thechi, thulasi', 96000]]
     .forEach(([c, d, a], i) => db.expenses.push({ id: ++db.ids.e, date: iso(new Date(Date.now() - i * 3 * 86400000)), category: c, description: d, amount: a, method: 'cash', paid_to: '', created_by: 1 }));
+  return db;
+}
+function seedDevi() {
+  // A second temple that starts the way every new temple starts: empty, only its custodian.
+  const t = emptyTemple(2, 'devi', 'Sree Bhagavathi Temple', { name_ml: 'ശ്രീ ഭഗവതി ക്ഷേത്രം', short: 'Bhagavathi', caption: 'Second demo temple · starts empty', place: 'Demo · Kerala',
+    theme: { preset: 'thulasi', primary: THEMES.thulasi.primary, accent: THEMES.thulasi.accent } });
+  t.users = [{ id: 1, name: 'Devi Custodian', phone: '9000000009', role: 'custodian', active: 1, pass: 'temple123', last_login: null }];
+  t.ids.u = 1;
+  return t;
+}
+function loadReg() {
+  try { reg = JSON.parse(localStorage.getItem(`${V}:platform`)); } catch (e) { reg = null; }
+  if (reg?.temples) return;
+  reg = { session: false, admin: { email: 'admin@example.com', pass: 'platform123', name: 'Platform owner' }, ids: 2,
+    temples: [{ id: 1, slug: 'mahadeva', domains: ['mahadevatemple.com'], created_at: now() }, { id: 2, slug: 'devi', domains: [], created_at: now() }] };
+  writeTemple('mahadeva', seedMahadeva()); writeTemple('devi', seedDevi()); db = null;
   persist();
 }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
-function loadDb() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; } if (!db?.temple) seed(); }
-
-const pub = () => ({ id: 1, slug: db.temple.slug, name: db.temple.name, status: 'active', settings: db.temple.settings });
+export function resetDemo() { Object.keys(localStorage).filter(k => k.startsWith(V) || k === 'tc-demo-v2').forEach(k => localStorage.removeItem(k)); reg = null; db = null; host = null; loadReg(); }
+export function temples() { loadReg(); return reg.temples.map(r => { const t = readTemple(r.slug); return { ...r, name: t?.temple.name, name_ml: t?.temple.settings.name_ml, status: t?.temple.status, theme: t?.temple.settings.theme, address: `${r.slug}.${BASE}`, staff: t?.users.filter(u => u.active).map(u => ({ name: u.name, phone: u.phone, role: u.role, ready: !!u.pass })) || [] }; }); }
+export function setHost(slug) {
+  loadReg();
+  if (!reg.temples.some(t => t.slug === slug)) return false;
+  if (host !== slug || !db) { host = slug; db = readTemple(slug) || seedDevi(); }
+  return true;
+}
+const pub = () => ({ id: db.temple.id, slug: db.temple.slug, name: db.temple.name, status: db.temple.status, settings: db.temple.settings });
 const userOut = (u) => ({ id: u.id, name: u.name, phone: u.phone, role: u.role, active: u.active, invited: u.pass ? 0 : 1, last_login: u.last_login });
 const me = () => { const u = db.users.find(x => x.id === db.session && x.active); if (!u) fail('Please sign in.', 401); return u; };
 const rank = { custodian: 3, manager: 2, counter: 1 };
 const need = (min) => { const u = me(); if (rank[u.role] < rank[min]) fail('You do not have permission for this.', 403); return u; };
 const code = (r) => `${db.temple.settings.receipt.prefix ? db.temple.settings.receipt.prefix + '-' : ''}${pad(r.fy % 100)}${pad((r.fy + 1) % 100)}-${r.no}`;
-const rurl = (r) => `${location.href.split('#')[0]}#/r/${r.token}`;
+const rurl = (r) => `${appUrl()}#/t/${host}/r/${r.token}`;
 const rOut = (r, full = true) => {
   const o = { id: r.id, code: code(r), puja_date: r.puja_date, created_at: r.created_at, total: r.total, method: r.method, pay_status: r.pay_status, status: r.status, phone: r.phone || '', note: '', verified_at: r.verified_at, paid_at: r.paid_at, cancel_reason: r.cancel_reason || '', by: db.users.find(u => u.id === r.created_by)?.name || null, url: rurl(r) };
   if (full) o.people = r.people; else o.names = r.people.map(p => p.name);
@@ -75,8 +110,11 @@ const rOut = (r, full = true) => {
 };
 
 export function boot() {
-  loadDb();
-  return { temple: pub(), user: db.session ? userOut(db.users.find(u => u.id === db.session)) : null, csrf: 'demo', themes: THEMES, today: today(), demo: true };
+  loadReg();
+  if (!host) setHost('mahadeva');
+  const links = reg.temples.find(x => x.slug === host);
+  return { temple: pub(), user: db.session ? userOut(db.users.find(u => u.id === db.session)) : null, csrf: 'demo', themes: THEMES, today: today(), demo: true, host,
+    address: links?.domains[0] || `${host}.${BASE}`, demo_logins: db.users.filter(u => u.active && u.pass === 'temple123').map(u => ({ phone: u.phone, role: u.role })) };
 }
 
 function createReceipt(u, b, at) {
@@ -115,6 +153,7 @@ export async function handle(method, path, body = {}) {
   const [a, b, c] = seg;
   const out = (x) => { persist(); return structuredClone(x); };
 
+  if (a === 'platform') return out(platformApi(method, b, c, body));
   if (a === 'boot') return out(boot());
   if (a === 'login') {
     const ph = String(body.phone || '').replace(/\D/g, '').slice(-10);
@@ -216,7 +255,7 @@ export async function handle(method, path, body = {}) {
   if (a === 'team') {
     const usr = need('custodian');
     const list = () => out({ team: [...db.users].sort((x, y) => y.active - x.active || rank[y.role] - rank[x.role]).map(userOut) });
-    const invite = (x) => { x.invite = tok(); return { invite_url: `${location.href.split('#')[0].replace(/\/[^/]*$/, '/')}#/invite/${x.invite}`, invite_expires: 'in 72 hours' }; };
+    const invite = (x) => { x.invite = tok(); return { invite_url: `${appUrl()}#/t/${host}/invite/${x.invite}`, invite_expires: 'in 72 hours' }; };
     if (method === 'GET') return list();
     if (method === 'POST' && !b) {
       const ph = String(body.phone || '').replace(/\D/g, '').slice(-10);
@@ -239,7 +278,7 @@ export async function handle(method, path, body = {}) {
     const usr = need('manager');
     const S = db.temple.settings;
     if (method === 'GET') {
-      const o = { temple: pub(), deities: db.deities, themes: THEMES, domains: [], default_address: 'demo.<your-product-domain>' };
+      const o = { temple: pub(), deities: db.deities, themes: THEMES, domains: reg.temples.find(x => x.slug === host)?.domains || [], default_address: `${host}.${BASE} (example address)` };
       if (usr.role === 'custodian') o.payments = { ...S.payments, razorpay_key_id: S.payments.razorpay_key_id || '', razorpay_secret_set: !!S.payments._secret, webhook_secret_set: false, webhook_url: '(your temple address)/api/razorpay/webhook' };
       return out(o);
     }
@@ -270,5 +309,75 @@ function publicAct(token, act) {
   const r = db.receipts.find(x => x.token === token); if (!r) fail('This link is not valid.', 404);
   if (act === 'verify') { r.verified_at ||= now(); return { ok: true }; }
   if (act === 'view') return { receipt: rOut(r), temple: pub() };
+  fail('Not found.', 404);
+}
+
+// Platform console (the builder's own admin). On the live server this is app/platform.php at the platform address.
+const RESERVED = ['www', 'admin', 'platform', 'api', 'app', 'mail', 'static', 'assets', 'support', 'help'];
+function platformApi(method, b, c, body) {
+  loadReg();
+  if (b === 'login') {
+    if (String(body.email || '').trim().toLowerCase() !== reg.admin.email || body.password !== reg.admin.pass) fail('Email or password is not right.', 401);
+    reg.session = true; return { admin: { name: reg.admin.name, email: reg.admin.email } };
+  }
+  if (b === 'me') return { admin: reg.session ? { name: reg.admin.name, email: reg.admin.email } : null };
+  if (!reg.session) fail('Please sign in.', 401);
+  if (b === 'logout') { reg.session = false; return { ok: true }; }
+  const save = (slug, t) => { writeTemple(slug, t); if (slug === host) db = t; };
+  const stats = (r) => {
+    const t = readTemple(r.slug); const d = today();
+    const act = t.receipts.filter(x => x.status === 'active');
+    const last = [...t.receipts.map(x => x.created_at), ...t.users.map(u => u.last_login || '')].sort().pop() || '';
+    return { id: r.id, slug: r.slug, name: t.temple.name, name_ml: t.temple.settings.name_ml, status: t.temple.status, address: `${r.slug}.${BASE}`, domains: r.domains, created_at: r.created_at,
+      staff: t.users.filter(u => u.active).length, offerings: t.offerings.filter(o => o.active).length,
+      today_n: act.filter(x => x.created_at.startsWith(d)).length, today_amt: act.filter(x => x.created_at.startsWith(d)).reduce((s, x) => s + x.total, 0),
+      total_n: act.length, last_active: last, theme: t.temple.settings.theme,
+      custodians: t.users.filter(u => u.role === 'custodian').map(u => ({ id: u.id, name: u.name, phone: u.phone, ready: !!u.pass, active: !!u.active })) };
+  };
+  const invite = (slug, t, u) => { u.invite = tok(); save(slug, t); return `${appUrl()}#/t/${slug}/invite/${u.invite}`; };
+  if (b === 'temples' && !c && method === 'GET') return { temples: reg.temples.map(stats).reverse(), base: BASE };
+  if (b === 'temples' && !c && method === 'POST') {
+    const name = String(body.name || '').trim(), slug = String(body.slug || '').trim().toLowerCase(), cname = String(body.custodian || '').trim();
+    const phone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+    if (!name) fail('Please enter the temple name.');
+    if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) fail('Sub-address: 3–40 small letters, numbers or dashes.');
+    if (RESERVED.includes(slug) || reg.temples.some(t => t.slug === slug)) fail('This sub-address is already taken.');
+    if (!cname) fail('Please enter the custodian’s name.');
+    if (!/^[6-9]\d{9}$/.test(phone)) fail('Please enter the custodian’s 10-digit mobile number.');
+    const id = ++reg.ids;
+    const t = emptyTemple(id, slug, name);
+    t.users = [{ id: 1, name: cname, phone, role: 'custodian', active: 1, pass: null, last_login: null }]; t.ids.u = 1;
+    reg.temples.push({ id, slug, domains: [], created_at: now() });
+    const url = invite(slug, t, t.users[0]);
+    return { temple: stats(reg.temples.at(-1)), invite_url: url, custodian: { name: cname, phone } };
+  }
+  const r = reg.temples.find(x => x.slug === c); if (!r) fail('Temple not found.', 404);
+  const t = readTemple(r.slug);
+  const act = body.act;
+  if (method === 'GET') return { temple: stats(r), base: BASE };
+  if (act === 'save') {
+    if (body.name !== undefined) { if (!String(body.name).trim()) fail('The temple name cannot be empty.'); t.temple.name = String(body.name).trim(); }
+    if (body.status) { t.temple.status = body.status === 'paused' ? 'paused' : 'active'; if (t.temple.status === 'paused') t.session = null; }
+    save(r.slug, t); return { temple: stats(r) };
+  }
+  if (act === 'domain_add') {
+    const h = String(body.host || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+    if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(h)) fail('Please enter a domain like templea1.com');
+    if (h.endsWith('.' + BASE)) fail('Sub-addresses are automatic. Add only the temple’s own domain.');
+    if (reg.temples.some(x => x.domains.includes(h))) fail('This domain is already linked to a temple.');
+    r.domains.push(h); return { temple: stats(r) };
+  }
+  if (act === 'domain_remove') { r.domains = r.domains.filter(d => d !== body.host); return { temple: stats(r) }; }
+  if (act === 'invite') {
+    const u = t.users.find(x => x.id === +body.uid && x.role === 'custodian'); if (!u) fail('Custodian not found.', 404);
+    return { temple: stats(r), invite_url: invite(r.slug, t, u), custodian: { name: u.name, phone: u.phone } };
+  }
+  if (act === 'custodian_add') {
+    const cname = String(body.name || '').trim(), phone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+    if (!cname || !/^[6-9]\d{9}$/.test(phone)) fail('Please enter a name and a 10-digit mobile number.');
+    if (t.users.some(x => x.phone === phone)) fail('This number is already in this temple’s team.');
+    const u = { id: ++t.ids.u, name: cname, phone, role: 'custodian', active: 1, pass: null, last_login: null }; t.users.push(u);
+    return { temple: stats(r), invite_url: invite(r.slug, t, u), custodian: { name: cname, phone } };
+  }
   fail('Not found.', 404);
 }

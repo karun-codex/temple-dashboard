@@ -129,10 +129,12 @@ function platform_route(string $method, string $path): void {
     }
 
     // Dashboard: all temples + add form.
-    $rows = all("SELECT t.*, (SELECT COUNT(*) FROM users u WHERE u.temple_id = t.id AND u.active = 1) staff, (SELECT host FROM temple_domains d WHERE d.temple_id = t.id ORDER BY id LIMIT 1) domain FROM temples t ORDER BY t.id DESC");
-    $html = ($flash ? '<p class="note bad">' . h($flash) . '</p>' : '') . '<h1>Temples <span class="muted">(' . count($rows) . ')</span></h1><div class="table-wrap"><table class="table"><thead><tr><th>Temple</th><th>Address</th><th>Staff</th><th>Status</th></tr></thead><tbody>';
-    foreach ($rows as $r) $html .= '<tr><td><a href="/platform/temples/' . (int) $r['id'] . '">' . h($r['name']) . '</a></td><td class="mono">' . h($r['domain'] ?: $r['slug'] . '.' . cfg('base_domain')) . '</td><td>' . (int) $r['staff'] . '</td><td>' . ($r['status'] === 'active' ? '<span class="pill ok">Active</span>' : '<span class="pill warn">Paused</span>') . '</td></tr>';
-    if (!$rows) $html .= '<tr><td colspan="4" class="muted">No temples yet. Add the first one below.</td></tr>';
+    $rows = all("SELECT t.*, (SELECT COUNT(*) FROM users u WHERE u.temple_id = t.id AND u.active = 1) staff, (SELECT host FROM temple_domains d WHERE d.temple_id = t.id ORDER BY id LIMIT 1) domain,
+        (SELECT COUNT(*) FROM receipts r WHERE r.temple_id = t.id AND r.status = 'active' AND r.created_at >= ?) today_n,
+        (SELECT MAX(created_at) FROM receipts r WHERE r.temple_id = t.id) last_at FROM temples t ORDER BY t.id DESC", [today() . ' 00:00:00']);
+    $html = ($flash ? '<p class="note bad">' . h($flash) . '</p>' : '') . '<h1>Temples <span class="muted">(' . count($rows) . ')</span></h1><div class="table-wrap"><table class="table"><thead><tr><th>Temple</th><th>Address</th><th>Staff</th><th>Receipts today</th><th>Last receipt</th><th>Status</th></tr></thead><tbody>';
+    foreach ($rows as $r) $html .= '<tr><td><a href="/platform/temples/' . (int) $r['id'] . '">' . h($r['name']) . '</a></td><td class="mono">' . h($r['domain'] ?: $r['slug'] . '.' . cfg('base_domain')) . '</td><td>' . (int) $r['staff'] . '</td><td>' . (int) $r['today_n'] . '</td><td>' . h($r['last_at'] ? substr($r['last_at'], 0, 16) : '—') . '</td><td>' . ($r['status'] === 'active' ? '<span class="pill ok">Active</span>' : '<span class="pill warn">Paused</span>') . '</td></tr>';
+    if (!$rows) $html .= '<tr><td colspan="6" class="muted">No temples yet. Add the first one below.</td></tr>';
     $html .= '</tbody></table></div>
     <form method="post" action="/platform/temples" class="stack card">' . $csrf . '<h2>Add a temple</h2>
       <label>Temple name<input name="name" required placeholder="Sree Mahadeva Temple"></label>

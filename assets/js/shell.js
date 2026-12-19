@@ -64,14 +64,25 @@ export function go(path, replace = false) {
 }
 
 async function route() {
-  const { path: p0, search } = curPath();
+  const { path: p0, search, host } = curPath();
   const path = p0.replace(/\/+$/, '') || '/';
+  if (state.demo) {
+    // Preview only: the links map and the platform console live outside any temple.
+    if (!host) { if (current?.destroy) current.destroy(); current = null; state.outside = true; const m = await import('./views/outside.js'); return m.render($('#app'), { path, go }); }
+    if (host !== state.host || state.outside) {
+      state.outside = false;
+      const d = await import('./demo.js');
+      if (!d.setHost(host)) { location.hash = '#/'; return; }
+      Object.assign(state, d.boot(), { offerings: null, deities: null }); $('#app').innerHTML = '';
+    }
+    applyTheme();
+  }
   const inv = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/);
   if (inv) return renderInvite(inv[1]);
   const pub = state.demo && path.match(/^\/r\/([A-Za-z0-9_-]+)$/);
   if (pub) return renderDemoReceipt(pub[1]);
-  if (!state.user) return renderLogin();
   if (state.temple.status !== 'active') return renderPaused();
+  if (!state.user) return renderLogin();
   let id = path.split('/')[1] || 'counter';
   if (!VIEWS[id]) id = 'counter';
   const navItem = NAV.find(n => n.id === id);
@@ -102,7 +113,7 @@ export function renderFrame() {
     <header class="topbar">
       <a class="brandmark" href="/counter" data-link>${logo()}<span class="t"><strong>${esc(s.short || state.temple.name)}</strong><span lang="ml">${esc(s.name_ml || s.caption || '')}</span></span></a>
       <div class="top-actions">
-        ${state.demo ? '<span class="pill brand">Demo</span>' : ''}
+        ${state.demo ? `<a class="pill brand demo-addr" href="#/" title="Preview: all links">Demo<span class="hide-sm"> · ${esc(state.address)}</span></a>` : ''}
         <button class="who" type="button" id="who" aria-label="Your account: ${esc(state.user.name)}">${esc(initials(state.user.name))}</button>
       </div>
     </header>
@@ -155,9 +166,12 @@ function loginHero() {
       ${s.caption || s.caption_ml ? `<p class="cap">${esc(s.caption_ml || s.caption)}</p>` : ''}</div></div>`;
 }
 
+function demoBar() {
+  return state.demo ? `<div class="demo-bar"><span>Preview · you are on <b class="mono">${esc(state.address)}</b></span><a href="#/">All links</a></div>` : '';
+}
 function renderLogin() {
   document.querySelector('.frame') && ($('#app').innerHTML = '');
-  $('#app').innerHTML = `<div class="login">${loginHero()}
+  $('#app').innerHTML = `${demoBar()}<div class="login">${loginHero()}
     <form class="login-form" id="lf" novalidate>
       <h2>${esc(t('Sign in'))}</h2>
       <p class="muted small">Staff of this temple only. Your custodian adds you to the team.</p>
@@ -165,7 +179,7 @@ function renderLogin() {
       <label>${esc(t('Password'))}<span class="pw-wrap"><input name="password" type="password" autocomplete="current-password" required><button class="icon-btn" type="button" id="pwt" aria-label="Show password">${icon('eye')}</button></span></label>
       <p class="note bad hidden" id="lerr" role="alert"></p>
       <button class="btn primary big block">${esc(t('Sign in'))}</button>
-      ${state.demo ? '<p class="note small"><strong>Demo:</strong> phone <b>9000000001</b>, password <b>temple123</b> (custodian). Counter staff: 9000000003 / temple123.</p>' : ''}
+      ${state.demo ? `<p class="note small"><strong>Demo logins for this temple</strong> (password <b>temple123</b>): ${state.demo_logins.map(l => `<b>${esc(l.phone)}</b> ${esc({ custodian: 'custodian', manager: 'manager', counter: 'counter staff' }[l.role])}`).join(' · ') || 'none yet: open the invite link from the platform console'}. Staff of other temples cannot sign in here.</p>` : ''}
       <p class="login-foot">${esc(state.temple.settings.phone ? 'Temple office: ' + state.temple.settings.phone : '')}</p>
     </form></div>`;
   const f = $('#lf');
@@ -185,11 +199,12 @@ function renderLogin() {
 }
 
 async function renderInvite(token) {
-  $('#app').innerHTML = `<div class="login">${loginHero()}<div class="login-form" id="iv"><p class="muted">Checking your link…</p></div></div>`;
+  $('#app').innerHTML = `${demoBar()}<div class="login">${loginHero()}<div class="login-form" id="iv"><p class="muted">Checking your link…</p></div></div>`;
   const box = $('#iv');
   let info;
   try { info = await api('GET', '/api/invite/' + token); }
-  catch (e) { box.innerHTML = `<h2>Link not valid</h2><p class="note bad">${esc(e.message)}</p><a class="btn" href="/" data-link>Go to sign in</a>`; return; }
+  catch (e) { if (!box.isConnected) return; box.innerHTML = `<h2>Link not valid</h2><p class="note bad">${esc(e.message)}</p><a class="btn" href="/" data-link>Go to sign in</a>`; return; }
+  if (!box.isConnected) return; // a newer page replaced this one while the link was checked
   box.outerHTML = `<form class="login-form" id="ivf"><h2>Namaskaram, ${esc(info.name)}</h2>
     <p class="muted">Set a password for your temple login. You will sign in with <b>${esc(info.phone)}</b> and this password.</p>
     <label>New password <span class="hint">8 or more characters</span><input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
@@ -222,7 +237,7 @@ async function renderDemoReceipt(token) {
 }
 
 function renderPaused() {
-  $('#app').innerHTML = `<main class="plain-card"><span class="lamp" aria-hidden="true"></span><h1>This temple account is paused</h1><p class="muted">Please contact support.</p></main>`;
+  $('#app').innerHTML = `${demoBar()}<main class="plain-card"><span class="lamp" aria-hidden="true"></span><h1>This temple account is paused</h1><p class="muted">Staff cannot sign in or book until it is switched on again. Please contact support.</p></main>`;
 }
 
 export async function loadOfferings(force = false) {

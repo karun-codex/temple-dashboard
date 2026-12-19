@@ -90,8 +90,20 @@ Schema changes: add a new numbered step in `migrate()` (`app/core.php`); never e
   cannot report back). Razorpay confirms by signature and by webhook `/api/razorpay/webhook`.
 - **Phone recall:** typing a 10-digit phone at the counter offers earlier names + stars for that number.
 - Counter cart is kept in sessionStorage per host, so a reload does not lose it.
-- Demo mode (`boot.demo`): hash routes (`#/counter`), print/WhatsApp/download show preview sheets
-  (the hosted preview frame blocks them).
+- Demo mode (`boot.demo`): print/WhatsApp/download show preview sheets (the hosted preview frame
+  blocks them). Demo addresses: `#/` = links map (all levels and logins), `#/platform` = working copy of
+  the platform console (`views/outside.js`, admin@example.com / platform123), `#/t/{slug}/{page}` = a
+  temple app (stands for `{slug}.<product-domain>/{page}`; `ui.js` curPath/setUrl add and strip the
+  prefix). `demo.js` keeps one localStorage store per temple (`tc-demo-v3:t:{slug}`) plus a platform
+  registry (`tc-demo-v3:platform`), so logins and data are separate per temple like on the server.
+  Sample bookings exist only in the demo temple Mahadeva; Bhagavathi (`devi`, 9000000009) and any
+  temple added in the demo console start empty, exactly like a new temple on the live server.
+- A new temple (live or demo) gets only `default_settings()` and its custodian: no offerings, deities,
+  receipts or expenses. The counter then shows a "No offerings yet" note with an Add offerings button.
+- Levels: platform console (builder only, platform address `/platform`) → temples (own sub-address +
+  optional own domain) → roles inside a temple (custodian, manager, counter) → devotee receipt page
+  (no login). The console shows per temple: staff, receipts today, last receipt, status (Paused stops
+  sign-in and booking; data kept).
 
 ## Local testing
 ```
@@ -125,11 +137,18 @@ plan a VPS (see docs/PLAN.md §9).
   static demo, private to the owner until they share it from claude.ai). Demo logins: 9000000001 / temple123 (custodian),
   9000000003 / temple123 (counter). Update after front-end changes: `tools/build-demo.sh`, copy `demo-build/` to the
   session scratchpad (the publisher only reads files there), then publish the files to the same slug.
-- Not deployed to a server yet; the product domain is not chosen yet.
+- Not deployed to a server yet; the product domain is not chosen yet (`templecounter.in` in the demo is
+  only an example). Owner plans Vercel or Netlify later: neither runs this PHP + MySQL backend as is
+  (Netlify has no PHP; Vercel only through a community runtime with no lasting files). Before moving,
+  decide: keep PHP on a PHP host/VPS, or port the API to serverless functions (Node) with a managed
+  Postgres (e.g. Neon/Supabase) and file storage. Vercel's custom-domain API suits many temple domains.
 - Phase 2 ideas (not built): offline counter queue, public self-booking page, WhatsApp Business API,
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Preview shows every level: links map (`#/`), working platform console (add temple,
+  addresses, custodian invite, pause), a second empty temple; per-temple demo stores; "No offerings yet"
+  note for new temples; live console table gains receipts today and last receipt.
 - 2026-12-19: First version: work plan (docs/PLAN.md), PHP + MySQL/SQLite multi-temple backend, platform
   admin, staff app (counter, today, receipts, reports, offerings, expenses, team, settings), slips,
   WhatsApp sharing, receipt verify/pay link, UPI QR, Razorpay, static demo for the preview link.

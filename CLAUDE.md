@@ -150,6 +150,10 @@ plan a VPS (see docs/PLAN.md §9).
   static demo, private to the owner until they share it from claude.ai). Demo logins: 9000000001 / temple123 (custodian),
   9000000003 / temple123 (counter). Update after front-end changes: `tools/build-demo.sh`, copy `demo-build/` to the
   session scratchpad (the publisher only reads files there), then publish the files to the same slug.
+- **Vercel demo preview** (`vercel.json`): Vercel runs `bash tools/build-demo.sh` and serves only
+  `demo-build/` (static demo, no PHP, no real data; noindex header). Every push to `main` updates it once
+  the owner has imported the repo in Vercel (steps were given in chat 2026-12-19). The PHP backend does
+  not run there.
 - Not deployed to a server yet; the product domain is not chosen yet (`templecounter.in` in the demo is
   only an example). Owner plans Vercel or Netlify later: neither runs this PHP + MySQL backend as is
   (Netlify has no PHP; Vercel only through a community runtime with no lasting files). Before moving,
@@ -159,6 +163,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: `vercel.json` added so Vercel can build and serve the static demo as a live preview.
 - 2026-12-19: Counter "Same for all names" mode (offerings first, then many names); platform support
   access to any temple's dashboard (one-use link, 2 h, recorded, shown to the custodian); demo routing
   fix (a hash change ran the router twice).

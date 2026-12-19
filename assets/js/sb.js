@@ -280,8 +280,18 @@ export async function handle(method, path, body = {}) {
 async function platformApi(method, b, c, body) {
   if (b === 'login') {
     const email = String(body.email || '').trim().toLowerCase();
-    if (!email || !body.password || !await signIn(email, body.password, PLATFORM)) fail('Email or password is not right.', 401);
-    const r = await server('platform', { act: 'me' }, PLATFORM).catch(() => ({ admin: null }));
+    if (!email || !body.password) fail('Please enter your email and password.', 401);
+    const t = await raw('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password: body.password } });
+    if (!t.ok) {
+      const code = t.data?.error_code || t.data?.code || '';
+      if (code === 'email_not_confirmed') fail('This email is not confirmed yet. In Supabase → Authentication → Users, open the user and confirm the email (or create it again with “Auto Confirm User” on).', 401);
+      if (t.status === 429) fail('Too many tries. Please wait a few minutes and try again.', 429);
+      fail('Email or password is not right.', 401);
+    }
+    saveSess(PLATFORM, keep(PLATFORM, t.data));
+    let r;
+    try { r = await server('platform', { act: 'me' }, PLATFORM); }
+    catch (e) { saveSess(PLATFORM, null); fail(e.status === 403 ? 'You signed in, but this account is not in platform_admins yet. Run the platform_admins SQL with this exact email.' : (e.message || 'The server could not check your account.'), e.status || 500); }
     if (!r.admin) { saveSess(PLATFORM, null); fail('This account is not a platform admin.', 403); }
     return r;
   }

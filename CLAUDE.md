@@ -192,6 +192,13 @@ plan a VPS (see docs/PLAN.md §9).
   **Edit** (`custodian_edit`), **Remove** (`custodian_remove`: profile inactive, tokens deleted, password
   rotated), "Password reset link", and **Delete this temple** (`temple_delete`, type the sub-address; deletes
   the temple, then its Auth users).
+- **Database changes are automatic (2026-12-19):** `.github/workflows/database.yml` runs on every push to `main`
+  that touches `supabase/`: job 1 tests all migrations + `tests/10_security.sql` + `tests/20_email.sql` on a
+  throw-away Postgres 16; only if that passes, job 2 runs `supabase/migrate.sh` against Supabase (repo secret
+  `SUPABASE_DB_URL` = Session pooler string with the DB password, added by the owner in GitHub; never in chat).
+  `migrate.sh` keeps applied names in `app.migrations` (first run marks 0001/0002 as done, since they were
+  run by hand), applies each new file once in one transaction (all or nothing). New migration files must be
+  safe to run twice. No more pasting SQL into the SQL Editor once the secret is set.
 - **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
   `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
   box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
@@ -219,6 +226,8 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-19: Automatic database updates: GitHub Action tests SQL on a throw-away Postgres, then applies
+  new migration files to Supabase (needs the SUPABASE_DB_URL secret). 0003 checks added.
 - 2026-12-19: Forgot password (email link), sign in with email, staff/custodian email + phone change,
   console custodian Edit/Remove and Delete temple, Manglish typing in Malayalam boxes, email sending through
   Brevo or Resend (free). Team row edit fixed for live ids. 0003 SQL. Local test script `local-stack.sh`.

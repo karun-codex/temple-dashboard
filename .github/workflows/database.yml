@@ -1,0 +1,39 @@
+# Database changes: on every push to main that touches supabase/, first test all SQL on a throw-away
+# Postgres; only if every check passes, apply new migration files to Supabase (supabase/migrate.sh).
+# Needs the repository secret SUPABASE_DB_URL (Supabase → Connect → Session pooler string, with the
+# database password filled in). Without it the test still runs and nothing is applied.
+name: Database
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/database.yml']
+  workflow_dispatch:
+concurrency: { group: database, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test every migration and the security checks
+        env: { TEST_DB_URL: 'postgresql://postgres:test@localhost:5432/postgres' }
+        run: bash supabase/tests/run-local.sh
+  apply:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply new migrations to Supabase
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require
+        run: |
+          if [ -z "$DB_URL" ]; then echo "::notice::SUPABASE_DB_URL is not set, so nothing was applied. Tests passed."; exit 0; fi
+          bash supabase/migrate.sh

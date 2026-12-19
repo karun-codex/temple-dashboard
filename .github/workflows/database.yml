@@ -36,12 +36,4 @@ jobs:
           PGSSLMODE: require
         run: |
           if [ -z "$DB_URL" ]; then echo "::notice::SUPABASE_DB_URL is not set, so nothing was applied. Tests passed."; exit 0; fi
-          python3 - <<'PY'
-          # Shape of the secret only (never the password itself), to find mistakes like a leftover [ ].
-          import os, urllib.parse as u
-          r = u.urlsplit(os.environ['DB_URL'].strip()); pw = r.password or ''
-          print('scheme:', r.scheme, '| user:', r.username, '| host:', r.hostname, '| port:', r.port, '| db:', r.path)
-          print('password length:', len(pw), '| has [ or ]:', any(c in pw for c in '[]'), '| has spaces:', ' ' in os.environ['DB_URL'],
-                '| has @:/#? (needs %-encoding):', any(c in u.unquote(pw) for c in '@:/#?') and '%' not in pw)
-          PY
           bash supabase/migrate.sh

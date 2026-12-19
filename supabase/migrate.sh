@@ -6,6 +6,24 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${DB_URL:?DB_URL is not set}"
+# Accept a password with any characters (@ : / # ? …): split at the LAST @ and %-encode the password.
+# Prints only the shape (user, host, port, password length), never the password or any part of it.
+DB_URL=$(python3 -c '
+import os, sys, urllib.parse as u
+s = os.environ["DB_URL"].strip()
+try:
+    scheme, rest = s.split("://", 1)
+    if "@" not in rest: print(s); sys.exit(0)  # local socket address, no password
+    cred, hostpart = rest.rsplit("@", 1)
+    user, pw = cred.split(":", 1) if ":" in cred else (cred, "")
+    if "%" in pw: pw = u.unquote(pw)
+    enc = u.quote(pw, safe=str())
+    print(f"{scheme}://{user}:{enc}@{hostpart}")
+    host = hostpart.split("/")[0]
+    print(f"connection: user {user} | host {host} | password {len(pw)} characters" + (" (still has [ ])" if pw.startswith("[") else ""), file=sys.stderr)
+except Exception:
+    print("The connection string is not in the form postgresql://user:password@host:port/postgres", file=sys.stderr); sys.exit(1)
+')
 q() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 "$DB_URL" "$@"; }
 # First time: create the list. If the app's tables already exist, 0001 and 0002 were run by hand
 # in the SQL Editor (2026-12-19), so they are marked as done instead of being run again.

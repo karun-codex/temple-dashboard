@@ -1,6 +1,6 @@
 // Settings: temple details, look (colours, logo, picture), slips, language, expense categories, payments.
 import { state, get, put, api } from '../api.js';
-import { $, esc, icon, toast, busy, can } from '../ui.js';
+import { $, esc, icon, toast, busy, can, confirmSheet } from '../ui.js';
 import { t } from '../i18n.js';
 import { applyTheme, renderFrame } from '../shell.js';
 
@@ -68,15 +68,39 @@ export async function render(el) {
       ${P.razorpay_key_id ? '<label class="check"><input type="checkbox" name="clear_razorpay"> <span>Remove the Razorpay keys</span></label>' : ''}</div></details>
     <button class="btn primary">${esc(t('Save'))}</button></form>` : ''}
 
+  <form class="set-sec" data-sec="number"><h2>${esc(t('Receipt number'))}</h2>
+    <p class="muted">${esc(t('Next receipt'))}: <b class="mono" id="rnext">…</b></p>
+    ${can('custodian') ? `<details><summary class="sum-link">${esc(t('Continue from our receipt book'))}</summary>
+      <div class="stack" style="margin-top:8px"><label>${esc(t('Next receipt number'))} <span class="hint">${esc(t('the first unused number in your book'))}</span><input name="next" type="number" inputmode="numeric" min="1" step="1" required></label>
+      <p class="muted small">${esc(t('Numbers start again from 1 on 1 April (new financial year).'))}</p>
+      <button class="btn primary">${esc(t('Save'))}</button></div></details>` : ''}</form>
+
+  <section class="set-sec" id="datasec"><h2>${esc(t('Backup'))}</h2>
+    <p class="muted">${esc(t('Receipts and offerings are never deleted. Keep a backup file on your computer or Google Drive every month.'))}</p>
+    <div class="row"><button class="btn" type="button" id="bk-down">${icon('download')} ${esc(t('Download backup'))}</button>
+      ${can('custodian') ? `<label class="btn">${esc(t('Restore from file'))}<input type="file" accept=".json,application/json" id="bk-up" class="sr"></label>` : ''}</div>
+    <p class="muted small" id="bk-msg" aria-live="polite"></p>
+    ${can('custodian') && !state.user.support ? `<details class="danger-zone"><summary class="sum-link">${esc(t('Remove test data'))}</summary>
+      <form class="stack" id="rmform" style="margin-top:8px"><p class="small">${esc(t('Only for trial entries before you start. Download a backup first.'))}</p>
+        <label class="check"><input type="checkbox" name="receipts" checked> <span>${esc(t('All receipts and day totals'))}</span></label>
+        <label class="check"><input type="checkbox" name="expenses"> <span>${esc(t('All expenses'))}</span></label>
+        <label class="check"><input type="checkbox" name="offerings"> <span>${esc(t('Offerings list and gods'))}</span></label>
+        <label>${esc(t('Your password'))}<input name="password" type="password" autocomplete="current-password" required></label>
+        <label>${esc(t('Type DELETE to confirm'))}<input name="confirm" autocomplete="off" autocapitalize="characters" required placeholder="DELETE"></label>
+        <button class="btn danger">${esc(t('Remove'))}</button></form></details>` : ''}
+  </section>
+
   <section class="set-sec"><h2>Address of this app</h2>
     <p>Always works: <span class="mono break">${esc(info.default_address)}</span></p>
     ${info.domains.length ? `<p>Own domain: ${info.domains.map(d => `<span class="mono">${esc(d)}</span>`).join(', ')}</p>` : '<p class="muted small">Want your own domain (like yourtemple.com)? Ask support to link it.</p>'}
     <p class="muted small">Receipt links and payment pages always use the address the staff are on.</p></section>
   </div>`;
   wire();
+  get('/api/data/counter').then(c => { const x = $('#rnext', root); if (x) x.textContent = c.sample; const i = root.querySelector('[name=next]'); if (i) { i.min = c.min; i.placeholder = c.next; } }).catch(() => {});
 }
 
 function wire() {
+  wireData();
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.theme) {
@@ -107,6 +131,12 @@ function wire() {
     if (sec === 'look') body = { theme: S.theme, logo: S.logo, hero: S.hero };
     if (sec === 'slips') body = { receipt: { lang: f.lang.value, paper: f.paper.value, header: f.header.value, footer: f.footer.value, prefix: f.prefix.value, link_qr: f.link_qr.checked } };
     if (sec === 'lang') body = { ui_lang: f.ui_lang.value, expense_categories: f.cats.value.split('\n') };
+    if (sec === 'number') {
+      busy(b, true);
+      try { const c = await put('/api/data/counter', { next: f.next.value }); $('#rnext', root).textContent = c.sample; f.next.value = ''; f.querySelector('details').open = false; toast(t('Saved')); }
+      catch (x) { toast(x.message, true); } finally { busy(b, false); }
+      return;
+    }
     busy(b, true);
     try {
       if (sec === 'pay') {
@@ -122,6 +152,48 @@ function wire() {
       toast(t('Saved'));
     } catch (x) { toast(x.message, true); }
     finally { busy(b, false); }
+  });
+}
+function wireData() {
+  const msg = $('#bk-msg', root);
+  $('#bk-down', root)?.addEventListener('click', async (e) => {
+    const b = e.currentTarget; busy(b, true);
+    try {
+      const d = await get('/api/data/export');
+      const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `${d.temple.slug}-backup-${d.made_at.slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      msg.textContent = `${t('Downloaded')}: ${d.receipts.length} ${t('receipts')}, ${d.offerings.length} ${t('offerings')}, ${d.expenses.length} ${t('expenses')}.`;
+    } catch (x) { toast(x.message, true); } finally { busy(b, false); }
+  });
+  $('#bk-up', root)?.addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    let d; try { d = JSON.parse(await file.text()); } catch (x) { toast(t('This is not a backup file of this app.'), true); return; }
+    if (d.format !== 'temple-counter-backup') { toast(t('This is not a backup file of this app.'), true); return; }
+    const ok = await confirmSheet({ title: t('Restore from file'), message: `${d.temple?.name || ''} · ${d.made_at || ''}\n${(d.receipts || []).length} ${t('receipts')}, ${(d.offerings || []).length} ${t('offerings')}, ${(d.expenses || []).length} ${t('expenses')}.\n${t('Only missing entries are added. Nothing here is changed or deleted.')}`, ok: t('Restore') });
+    if (!ok) return;
+    msg.textContent = t('Restoring…');
+    try {
+      const r = await api('POST', '/api/data/import', { file: d, onProgress: (n, all) => { msg.textContent = `${t('Restoring…')} ${n} / ${all}`; } });
+      state.offerings = null;
+      msg.textContent = `${t('Restored')}: ${r.added} ${t('receipts added')}, ${r.skipped} ${t('already there')}, ${r.expenses} ${t('expenses added')}.`;
+    } catch (x) { msg.textContent = ''; toast(x.message, true); }
+  });
+  $('#rmform', root)?.addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector('button');
+    if (f.confirm.value.trim() !== 'DELETE') { toast(t('Type DELETE to confirm'), true); f.confirm.focus(); return; }
+    if (!f.receipts.checked && !f.expenses.checked && !f.offerings.checked) { toast(t('Pick what to remove.'), true); return; }
+    const what = [f.receipts.checked && t('All receipts and day totals'), f.expenses.checked && t('All expenses'), f.offerings.checked && t('Offerings list and gods')].filter(Boolean).join(', ');
+    const ok = await confirmSheet({ title: t('Remove test data'), message: `${what}.\n${t('This cannot be undone.')}`, ok: t('Remove'), danger: true });
+    if (!ok) return;
+    busy(b, true);
+    try {
+      const r = await api('POST', '/api/data/reset', { confirm: f.confirm.value.trim(), password: f.password.value, receipts: f.receipts.checked, expenses: f.expenses.checked, offerings: f.offerings.checked });
+      state.offerings = null; f.reset(); f.closest('details').open = false;
+      msg.textContent = `${t('Removed')}: ${r.receipts} ${t('receipts')}, ${r.expenses} ${t('expenses')}, ${r.offerings} ${t('offerings')}.`;
+      get('/api/data/counter').then(c => { $('#rnext', root).textContent = c.sample; }).catch(() => {});
+    } catch (x) { toast(x.message, true); } finally { busy(b, false); }
   });
 }
 function markSettings() { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === 'settings' ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }

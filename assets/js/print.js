@@ -72,11 +72,12 @@ export function printDoc(inner, paper = 'a4') {
   let st = document.getElementById('page-style');
   if (!st) { st = document.createElement('style'); st.id = 'page-style'; document.head.append(st); }
   st.textContent = paper === 'a4' ? '@page{size:A4;margin:12mm}' : `@page{margin:0}#print-root .slip,#print-root .plist{width:${paper === '58' ? '48mm' : '72mm'};font-size:${paper === '58' ? '9.5pt' : '11pt'}}`;
+  // Phones and tablets (Android Chrome) fire 'afterprint' at once and draw the page later, so the slips are
+  // not cleared after printing (that gave a blank sheet): the next print simply replaces them.
   const imgs = [...root.querySelectorAll('img')];
   Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {
-    setTimeout(() => { window.print(); }, 30);
+    requestAnimationFrame(() => setTimeout(() => window.print(), 60));
   });
-  window.addEventListener('afterprint', () => { root.innerHTML = ''; }, { once: true });
 }
 
 export function receiptText(r, { verify = false } = {}) {
@@ -87,8 +88,9 @@ export function receiptText(r, { verify = false } = {}) {
     p.items.forEach(i => lines.push(`  • ${i.name}${i.qty > 1 ? ' × ' + i.qty : ''}: ${money(i.amount)}`));
   });
   if (r.adjust) lines.push(`  ${adjText(r)}: ${adjAmount(r)}`);
-  lines.push('', `Total: *${money(r.total)}*`, r.pay_status === 'paid' ? `Paid (${METHOD[r.method] || r.method})` : 'Not paid yet');
-  lines.push('', verify || r.pay_status !== 'paid' ? `Please check the names and stars${r.pay_status !== 'paid' ? ' and pay' : ''} here:\n${r.url}` : `View receipt: ${r.url}`);
+  const paid = r.pay_status === 'paid', online = r.method === 'online';
+  lines.push('', `Total: *${money(r.total)}*`, paid ? `Paid (${METHOD[r.method] || r.method})` : online ? 'Not paid yet' : 'Not paid yet · please pay at the temple counter');
+  lines.push('', verify || !paid ? `Please check the names and stars${online && !paid ? ' and pay' : ''} here:\n${r.url}` : `Receipt: ${r.url}`);
   return lines.join('\n');
 }
 export function waLink(text, phone) {

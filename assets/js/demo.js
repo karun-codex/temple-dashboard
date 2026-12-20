@@ -122,7 +122,7 @@ function createReceipt(u, b, at) {
   const people = (b.people || []).filter(p => p.items?.length);
   if (!people.length) fail('Add at least one name.');
   const method = ['cash', 'upi', 'card', 'online'].includes(b.method) ? b.method : 'cash';
-  const paid = method === 'cash' || method === 'card' || (method === 'upi' && b.paid);
+  const paid = method !== 'online' && (b.paid ?? (method === 'cash' || method === 'card'));
   const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
   if (method === 'online' && phone.length < 10) fail('Add a phone number to send the payment link.');
   let total = 0;

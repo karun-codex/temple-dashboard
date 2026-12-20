@@ -98,11 +98,20 @@ Schema changes: add a new numbered step in `migrate()` (`app/core.php`); never e
   registry (`tc-demo-v3:platform`), so logins and data are separate per temple like on the server.
   Sample bookings exist only in the demo temple Mahadeva; Bhagavathi (`devi`, 9000000009) and any
   temple added in the demo console start empty, exactly like a new temple on the live server.
-- **Counter modes** (choice remembered per device, `localStorage tc-cmode`): **Same for all names**
-  (default) = tap offerings once (`cart.shared`), every name with a name or star gets a copy (`sync()`;
-  an empty extra name card is ignored); **Different for each** = per-name offerings as before. Switching
-  to "each" keeps every name's copy; switching back asks before using one name's set for all. Whether
-  the group prints together or split is the usual print choice in Collect (Smart / One slip / Per name).
+- **Counter offerings (2026-12-20, no mode switch):** offerings tapped go to **everyone** on the receipt
+  (`cart.shared`; every name with a name or star, or the only name). Each name card has "+ Only for this name"
+  (`cart.target` = that index): offerings tapped then go to that name only (`person.items`, extras), "Done" goes
+  back to everyone. The receipt merges shared + extras per name (`itemsOf()`). Old drafts are converted on load.
+- **Collect window:** summary with "← Change", "± Adjust amount" accordion (**manager/custodian only**, server
+  refuses others, 0007), total, payment (shown only when more than one method), phone, print choice (only the
+  choices that give a different result; hidden when all print the same). Buttons: cash/card → Save / Save and
+  print; UPI → Not paid yet / Payment received (prints); Pay link → Save and send link. Link "Send on WhatsApp
+  to confirm first, collect money later" saves as **not paid** (`paid: false`, allowed for cash/card since 0007)
+  and opens WhatsApp with the check link. After saving, one screen: code, total, paid/not paid; not paid shows
+  **Payment received** (marks paid, prints); Print / Print again; one WhatsApp button (receipt text; not paid
+  adds "please pay at the counter", pay link adds "and pay"); Next devotee.
+- **Printing:** slips stay in `#print-root` until the next print (Android fires `afterprint` at once; clearing
+  then gave a blank sheet on tablets). Print CSS hides dialogs and resets body height/overflow.
 - **Support access** (platform owner opens a temple's app to fix a reported problem): console → temple →
   "Open their dashboard" creates a one-use token (`support_tokens`, schema step 2, 2 minutes) and shows a
   link page (a POST redirect to another host is blocked by `form-action 'self'`) to
@@ -233,6 +242,16 @@ plan a VPS (see docs/PLAN.md §9).
   slip, WhatsApp text, receipt view and devotee page, and as an Adjustments column in Reports → By staff (+ CSV).
   Cancel reverses it. 0006 re-creates create_receipt / count_receipt / receipt_out / report_staff from 0001/0004
   with only these additions: copy from 0006 next time, not 0001.
+- **Data safety (0007, Settings):** receipts are never deleted (only cancelled); used offerings only switched off.
+  **Receipt number** card: shows the next number; custodian can set "Next receipt number" (continue a receipt
+  book; refused if that number is already used this financial year; numbering restarts on 1 April)
+  → `receipt_counter(set_next)`. **Backup** card: Download backup (manager+, `data_export`, 1000 receipts per
+  call, file `{slug}-backup-{date}.json`: settings, gods, offerings, expenses, counters, receipts with tokens so
+  old receipt links keep working); Restore from file (custodian, `data_import`, 300 receipts per call): adds only
+  what is missing (offerings/gods matched by name, receipts by year + number, expenses by date/category/amount/
+  description), rebuilds day totals, keeps numbering ahead. **Remove test data** (custodian only, not support):
+  accordion with ticks (receipts + day totals / expenses / offerings and gods), password, type DELETE, confirm
+  window → `api/sb.js` op `data_reset` checks the password and calls `temple_reset` (service role only).
 - **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
   `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
   box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
@@ -260,6 +279,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-20: Counter: no "same/different" switch (offerings for everyone + "only for this name" extras); Collect: adjustment as a manager-only accordion, print choices only when they differ, Save / Save and print, "confirm on WhatsApp first, collect later", one clear after-save screen with Payment received; blank thermal print on tablets fixed; next receipt number (continue a receipt book); backup download / restore; custodian-only test data removal with password (0007).
 - 2026-12-20: Amount adjustment (+ earlier balance / − reduction, with a reason) on receipts; on slip, reports and staff report (0006).
 - 2026-12-20: Works without internet: counter draft kept on the device, offline receipts kept and sent later (outbox), no doubles (0005 client_ref), app opens offline (service worker).
 - 2026-12-20: Reports → By staff: receipts, money, cash, UPI, not paid and cancelled per staff member for any period (0004 SQL, applied by the Action).

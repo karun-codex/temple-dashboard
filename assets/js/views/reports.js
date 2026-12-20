@@ -43,7 +43,7 @@ async function draw() {
     data = await get(`/api/reports/summary?from=${from}&to=${to}&basis=${basis}`);
     staff = can('manager') ? await get(`/api/reports/staff?from=${from}&to=${to}`).then(r => r.staff).catch(() => null) : null;
     const d = data, max = Math.max(1, ...d.offerings.map(o => o.qty));
-    tb.innerHTML = `<div class="toolbar"><input type="date" id="from" value="${from}" aria-label="From"><span class="muted">to</span><input type="date" id="to" value="${to}" aria-label="To">
+    tb.innerHTML = `<div class="toolbar"><div class="range"><input type="date" id="from" value="${from}" aria-label="From"><span class="muted">–</span><input type="date" id="to" value="${to}" aria-label="To"></div>
       <div class="row"><button class="chip" type="button" data-range="0">Today</button><button class="chip" type="button" data-range="7">7 days</button><button class="chip" type="button" data-range="-1">This month</button></div></div>
       <div class="seg" role="group" aria-label="Count by" style="max-width:420px"><button type="button" data-b="collected" aria-pressed="${basis === 'collected'}">${esc(t('Money collected'))}</button><button type="button" data-b="puja" aria-pressed="${basis === 'puja'}">${esc(t('By puja date'))}</button></div>
       ${tools()}

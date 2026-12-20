@@ -276,6 +276,27 @@ export async function handle(method, path, body = {}) {
     const r = await rpc('save_settings', { body: S });
     temple = r.temple; return { temple: r.temple };
   }
+  if (a === 'data') {
+    // Backup file, restore from it, next receipt number, test data removal.
+    if (b === 'counter') { need('manager'); return rpc('receipt_counter', { set_next: method === 'PUT' ? +body.next : null }); }
+    if (b === 'export') {
+      need('manager');
+      const out = await rpc('data_export', { after_id: 0 });
+      for (let next = out.next; next; ) { const p = await rpc('data_export', { after_id: next }); out.receipts.push(...p.receipts); next = p.next; }
+      delete out.next; return out;
+    }
+    if (b === 'import') {
+      need('custodian');
+      const f = body.file || {}, base = { format: f.format, deities: f.deities || [], offerings: f.offerings || [] };
+      const tot = { added: 0, skipped: 0, expenses: 0 };
+      const add = (r) => { tot.added += r.added; tot.skipped += r.skipped; tot.expenses += r.expenses; };
+      add(await rpc('data_import', { body: { ...base, settings: f.settings, expenses: f.expenses || [], counters: f.counters || [] } }));
+      const rs = f.receipts || [];
+      for (let i = 0; i < rs.length; i += 300) { add(await rpc('data_import', { body: { ...base, receipts: rs.slice(i, i + 300) } })); body.onProgress?.(Math.min(rs.length, i + 300), rs.length); }
+      return tot;
+    }
+    if (b === 'reset') { need('custodian'); return server('data_reset', { confirm: body.confirm, password: body.password, receipts: !!body.receipts, expenses: !!body.expenses, offerings: !!body.offerings }); }
+  }
   if (a === 'upload') {
     // Pictures are made small in the browser and kept with the settings (logo 256 px, hero 1000 px, WebP).
     need('manager');

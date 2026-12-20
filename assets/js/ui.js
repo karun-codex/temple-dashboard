@@ -78,7 +78,7 @@ export function confirmSheet({ title, message, ok = 'OK', danger = false, input 
     let done = false;
     const d = sheet({
       title,
-      body: `<p>${esc(message)}</p>${input ? `<label style="margin-top:14px">${esc(input)}<input data-in required maxlength="200"></label>` : ''}`,
+      body: `<p style="white-space:pre-line">${esc(message)}</p>${input ? `<label style="margin-top:14px">${esc(input)}<input data-in required maxlength="200"></label>` : ''}`,
       foot: `<button class="btn" data-close type="button">Go back</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok type="button">${esc(ok)}</button>`,
       onClose: () => { if (!done) resolve(null); },
     });

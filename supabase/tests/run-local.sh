@@ -20,3 +20,4 @@ if [ -n "${TEST_DB_URL:-}" ]; then DB_URL=$URL bash migrate.sh; DB_URL=$URL bash
 else su postgres -c "DB_URL='$URL' bash $(pwd)/migrate.sh" && su postgres -c "DB_URL='$URL' bash $(pwd)/migrate.sh" | grep -q "Nothing new" || { echo "FAIL second run applied something"; exit 1; }; fi
 run -f tests/10_security.sql
 run -f tests/20_email.sql
+run -f tests/30_counter.sql

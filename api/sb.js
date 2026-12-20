@@ -324,6 +324,20 @@ async function run(req, op, b) {
     await audit(t.id, p.user_id, 'me_contact', q.phone);
     return { user: userOut(q) };
   }
+  if (op === 'data_reset') {
+    // Removes test data. Custodian only, with their password and the word DELETE typed.
+    const { p, t } = await staffCaller(req, 'custodian');
+    if (p.is_support) fail('Only the temple custodian can do this.', 403);
+    if (String(b.confirm || '').trim() !== 'DELETE') fail('Type DELETE to confirm.');
+    const what = { r: !!b.receipts, e: !!b.expenses, o: !!b.offerings };
+    if (!what.r && !what.e && !what.o) fail('Pick what to remove.');
+    const chk = await fetch(`${U}/auth/v1/token?grant_type=password`, { method: 'POST', headers: H(), body: JSON.stringify({ email: staffEmail(p.phone, t.slug), password: String(b.password || '') }) });
+    if (!chk.ok) fail('The password is not right.');
+    const r = await fetch(`${U}/rest/v1/rpc/temple_reset`, { method: 'POST', headers: H(), body: JSON.stringify({ tid: t.id, del_receipts: what.r, del_expenses: what.e, del_offerings: what.o, by_user: p.user_id }) });
+    const d = await r.json().catch(() => null);
+    if (!r.ok) fail((d && d.message && /receipts/.test(d.message)) ? d.message : 'The data could not be removed. Please try again.', 400);
+    return d;
+  }
   if (op === 'login_email') {
     // Sign in with the email saved on your profile instead of the phone number.
     const t = await templeBySlug(b.slug), e = String(b.email || '').trim().toLowerCase();

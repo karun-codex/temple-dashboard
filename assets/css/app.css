@@ -572,3 +572,13 @@ table.mini td.mono { text-align: right; }
 .support-bar { position: relative; z-index: 21; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 14px; background: #1f3a68; color: #fff; font-size: .84rem; line-height: 1.3; }
 .support-bar .btn { background: #fff; color: #1f3a68; border-color: #fff; flex: none; }
 .danger-zone { border-color: color-mix(in oklab, var(--bad) 30%, var(--line)); }
+/* Reports → By staff: a small card per person on phones */
+@media (max-width: 640px) {
+  .staff-table thead { display: none; }
+  .staff-table, .staff-table tbody, .staff-table tfoot { display: block; }
+  .staff-table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .staff-table td, .staff-table th, .staff-table .n { padding: 0; border: 0; text-align: left; background: none; }
+  .staff-table tfoot tr { background: var(--paper-2); }
+  .staff-table tr > :first-child { grid-column: 1 / -1; }
+  .staff-table [data-l]::before { content: attr(data-l); display: block; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+}

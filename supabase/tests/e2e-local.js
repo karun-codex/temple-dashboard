@@ -84,7 +84,16 @@ const errors = [];
   ok(!(await call(cs, 'POST', `/api/receipts/${rc.d.receipt.id}/cancel`, { reason: 'x' })).ok, 'counter staff cannot cancel');
   const s2 = await call(cs, 'GET', `/api/reports/summary?from=${rc.d.receipt.created_at.slice(0, 10)}&to=${rc.d.receipt.created_at.slice(0, 10)}`);
   ok(s2.d.only_mine && s2.d.totals.receipts === 1, 'counter staff report shows only their own');
+  const day = rc.d.receipt.created_at.slice(0, 10);
+  const st = await call(cu, 'GET', `/api/reports/staff?from=${day}&to=${day}`);
+  const rv = st.d?.staff?.find(x => x.name === 'Ravi Menon'), c1 = st.d?.staff?.find(x => x.name === 'Counter One');
+  ok(st.ok && st.d.staff.length === 2 && rv.n === 1 && rv.amount === 71100 && rv.cash === 71100 && c1.n === 1 && c1.upi === 2000 && c1.pending === 0, 'custodian sees receipts and money per staff member');
+  ok(!(await call(cs, 'GET', `/api/reports/staff?from=${day}&to=${day}`)).ok, 'counter staff cannot see the staff report');
 
+  const cx = await call(cu, 'POST', '/api/receipts', { method: 'cash', people: [{ name: 'Mistake', items: [{ offering_id: o1.d.offering.id }] }] });
+  ok((await call(cu, 'POST', `/api/receipts/${cx.d.receipt.id}/cancel`, { reason: 'Wrong entry' })).ok, 'custodian cancels a receipt');
+  const st2 = (await call(cu, 'GET', `/api/reports/staff?from=${day}&to=${day}`)).d.staff.find(x => x.name === 'Ravi Menon');
+  ok(st2.n === 1 && st2.amount === 71100 && st2.cancelled === 1 && st2.cancelled_amount === 2000, 'staff report: cancelled counted apart, not in the total');
   // 6. Second temple with the same custodian phone: logins kept apart.
   await pf.goto(BASE + '/platform'); await pf.click('#addt');
   await pf.fill('#at input[name=name]', 'Sree Bhagavathi Temple'); await pf.fill('#at input[name=slug]', 'devi');

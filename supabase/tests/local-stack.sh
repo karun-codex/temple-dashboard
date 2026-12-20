@@ -14,7 +14,7 @@ if [ "$1" = stop ]; then
   su postgres -c "dropdb --if-exists sbtest"; echo stopped; exit 0
 fi
 service postgresql start >/dev/null 2>&1 || true
-docker info >/dev/null 2>&1 || { nohup dockerd > "$LOG/dockerd.log" 2>&1 & sleep 8; }
+docker info >/dev/null 2>&1 || { setsid nohup dockerd > "$LOG/dockerd.log" 2>&1 < /dev/null & for i in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done; }
 su postgres -c "psql -q" <<'SQL'
 do $$ begin
  if not exists (select from pg_roles where rolname='anon') then create role anon nologin noinherit; end if;
@@ -44,7 +44,7 @@ docker run -d --name postgrest --network host -e PGRST_DB_URI="postgres://authen
  -e PGRST_JWT_SECRET=$SECRET -e PGRST_SERVER_PORT=3000 -e PGRST_SERVER_HOST=127.0.0.1 postgrest/postgrest:v12.2.3 >/dev/null
 SB_URL=http://localhost:8080 SB_KEY=sb_publishable_local bash tools/build-demo.sh >/dev/null
 pkill -f supabase/tests/local-server.js || true
-nohup node supabase/tests/local-server.js > "$LOG/local-server.log" 2>&1 &
+setsid nohup node supabase/tests/local-server.js > "$LOG/local-server.log" 2>&1 &
 sleep 3
 SVC=$(node -e "const c=require('crypto'),b=o=>Buffer.from(JSON.stringify(o)).toString('base64url');const h=b({alg:'HS256',typ:'JWT'}),p=b({role:'service_role',iss:'local',iat:1700000000,exp:2000000000});console.log(h+'.'+p+'.'+c.createHmac('sha256','$SECRET').update(h+'.'+p).digest('base64url'))")
 UID_=$(curl -s localhost:9999/admin/users -H "Authorization: Bearer $SVC" -H 'Content-Type: application/json' -d '{"email":"owner@example.com","password":"owner-pass-123","email_confirm":true}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).id')

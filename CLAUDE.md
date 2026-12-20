@@ -209,6 +209,11 @@ plan a VPS (see docs/PLAN.md §9).
   `migrate.sh` %-encodes the password itself (any characters work) and prints only user, host and password
   length. Never print or parse-and-raise on the secret in a workflow: an earlier check's error message put a
   password fragment in a log (log deleted, owner told to change the password).
+- **Reports → By staff (2026-12-20):** custodian and managers (not counter staff) see, for any date range (by the day
+  the money was collected), each person's receipts, total, cash (to hand over), UPI/online, not paid (amount +
+  count) and cancelled (count + amount, not in the total), with an All staff row; also in the summary CSV. RPC
+  `report_staff(d_from, d_to)` in `0004_report_staff.sql` (reads `day_money` + cancelled receipts). Phones show a
+  card per person. Today still shows the day's per-staff cash.
 - **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
   `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
   box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
@@ -236,6 +241,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-20: Reports → By staff: receipts, money, cash, UPI, not paid and cancelled per staff member for any period (0004 SQL, applied by the Action).
 - 2026-12-19: Live app moved to the Mumbai project (tables, sign-up off, Vercel switched, checks pass).
 - 2026-12-19: Moving to a Mumbai project (ap-south-1): `ntzscpkrflwanxscnggu`, publishable key
   `sb_publishable_ajwxN3Gk4f79h7A8G6pTpQ_OblG6wwz`. The build now follows Vercel's `SUPABASE_URL` (public keys of

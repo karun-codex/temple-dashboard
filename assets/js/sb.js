@@ -209,6 +209,7 @@ export async function handle(method, path, body = {}) {
   }
   if (a === 'reports') {
     need('counter');
+    if (b === 'staff') { const from = Q.get('from') || istToday(); return rpc('report_staff', { d_from: from, d_to: Q.get('to') || from }); }
     if (b === 'summary') { const from = Q.get('from') || istToday(); return rpc('report_summary', { d_from: from, d_to: Q.get('to') || from, basis: Q.get('basis') === 'puja' ? 'p' : 'c' }); }
     if (b === 'priest') return rpc('priest_list', { on_date: Q.get('date') || istToday() });
     if (b === 'month') { need('manager'); return rpc('report_month', { month_start: (Q.get('month') || istToday().slice(0, 7)) + '-01' }); }

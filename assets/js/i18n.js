@@ -21,7 +21,7 @@ const ML = {
   'Add another name': 'മറ്റൊരു പേര് ചേർക്കുക', 'Name': 'പേര്', 'Collect': 'തുക വാങ്ങുക', 'Total': 'ആകെ',
   'Cash': 'ക്യാഷ്', 'Card': 'കാർഡ്', 'Pay link': 'പേയ്‌മെന്റ് ലിങ്ക്', 'Print': 'പ്രിന്റ്', 'Save only': 'സേവ് മാത്രം',
   'Search offerings': 'വഴിപാട് തിരയുക', 'Other offering': 'മറ്റു വഴിപാട്', 'Offerings for': 'വഴിപാടുകൾ:', 'Same for all names': 'എല്ലാ പേർക്കും ഒരേ വഴിപാട്', 'Different for each': 'ഓരോ പേരിനും വെവ്വേറെ', 'For every name': 'എല്ലാ പേർക്കും', 'all names': 'എല്ലാ പേർക്കും', 'Tap offerings once. Every name you add gets them.': 'വഴിപാടുകൾ ഒരിക്കൽ തൊടുക. ചേർക്കുന്ന എല്ലാ പേർക്കും അത് വരും.',
-  'Sign in': 'ലോഗിൻ', 'Password': 'പാസ്‌വേഡ്', 'Phone number': 'ഫോൺ നമ്പർ', 'Phone number or email': 'ഫോൺ നമ്പർ അല്ലെങ്കിൽ ഇമെയിൽ', 'Forgot password?': 'പാസ്‌വേഡ് മറന്നോ?', 'Sign out': 'ലോഗൗട്ട്',
+  'Sign in': 'ലോഗിൻ', 'Password': 'പാസ്‌വേഡ്', 'Phone number': 'ഫോൺ നമ്പർ', 'Phone number or email': 'ഫോൺ നമ്പർ അല്ലെങ്കിൽ ഇമെയിൽ', 'Forgot password?': 'പാസ്‌വേഡ് മറന്നോ?', 'By staff': 'സ്റ്റാഫ് തിരിച്ച്', 'Sign out': 'ലോഗൗട്ട്',
   'Not paid': 'പണം ബാക്കി', 'Paid': 'അടച്ചു', 'Verified': 'ഉറപ്പാക്കി', 'Cancelled': 'റദ്ദാക്കി',
   'Priest list': 'ശാന്തിക്കുള്ള ലിസ്റ്റ്', 'Download': 'ഡൗൺലോഡ്', 'Smart': 'സ്മാർട്ട്', 'One slip': 'ഒറ്റ രസീത്', 'Per name': 'ഓരോ പേരിനും',
   'Payment': 'പണമടയ്ക്കൽ', 'How to print': 'പ്രിന്റ് രീതി', 'Saved': 'സേവ് ചെയ്തു', 'Next devotee': 'അടുത്ത ഭക്തൻ',

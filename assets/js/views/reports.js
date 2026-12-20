@@ -4,7 +4,7 @@ import { $, esc, money, icon, today, addDays, niceDate, download, csv, can, setU
 import { t, STARS } from '../i18n.js';
 import { printDoc, priestListHtml, summaryHtml } from '../print.js';
 
-let root, tab = 'summary', from, to, pdate, month, basis = 'collected', data;
+let root, tab = 'summary', from, to, pdate, month, basis = 'collected', data, staff = null;
 
 export async function render(el, { search = '' } = {}) {
   root = el;
@@ -41,6 +41,7 @@ async function draw() {
   const tb = $('#tb', root);
   if (tab === 'summary') {
     data = await get(`/api/reports/summary?from=${from}&to=${to}&basis=${basis}`);
+    staff = can('manager') ? await get(`/api/reports/staff?from=${from}&to=${to}`).then(r => r.staff).catch(() => null) : null;
     const d = data, max = Math.max(1, ...d.offerings.map(o => o.qty));
     tb.innerHTML = `<div class="toolbar"><input type="date" id="from" value="${from}" aria-label="From"><span class="muted">to</span><input type="date" id="to" value="${to}" aria-label="To">
       <div class="row"><button class="chip" type="button" data-range="0">Today</button><button class="chip" type="button" data-range="7">7 days</button><button class="chip" type="button" data-range="-1">This month</button></div></div>
@@ -53,7 +54,8 @@ async function draw() {
       <section class="section"><h2>${esc(t('By offering'))} <small>${d.offerings.length} kinds</small></h2>
       ${d.offerings.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Offering</th><th class="n">Count</th><th class="n">Amount</th></tr></thead><tbody>
         ${d.offerings.map(o => `<tr><td><strong>${esc(o.name_ml || o.name)}</strong>${o.name_ml ? `<br><span class="muted small">${esc(o.name)}</span>` : ''}<div class="bar" style="height:4px;margin-top:6px"><i style="width:${(o.qty / max * 100).toFixed(1)}%;background:var(--accent)"></i></div></td><td class="n">${o.qty}</td><td class="n">${esc(money(o.amount))}</td></tr>`).join('')}
-        </tbody></table></div>` : '<div class="empty card"><p>Nothing in this period.</p></div>'}</section>`;
+        </tbody></table></div>` : '<div class="empty card"><p>Nothing in this period.</p></div>'}</section>
+      ${staffHtml()}`;
   } else if (tab === 'priest') {
     data = await get(`/api/reports/priest?date=${pdate}`);
     const n = data.groups.reduce((a, g) => a + g.entries.length, 0);
@@ -81,11 +83,28 @@ async function draw() {
   }
 }
 
+// Custodian / manager: who made how many receipts and how much they collected (by day collected).
+function staffHtml() {
+  if (!staff) return '';
+  const tot = staff.reduce((a, s) => ({ n: a.n + s.n, amount: a.amount + s.amount, cash: a.cash + s.cash, upi: a.upi + s.upi + s.online, pending: a.pending + s.pending, cancelled: a.cancelled + s.cancelled }), { n: 0, amount: 0, cash: 0, upi: 0, pending: 0, cancelled: 0 });
+  return `<section class="section"><h2>${esc(t('By staff'))} <small>by the day the money was collected</small></h2>
+    ${staff.length ? `<div class="table-wrap"><table class="table staff-table"><thead><tr><th>Staff</th><th class="n">Receipts</th><th class="n">Total</th><th class="n">Cash</th><th class="n">UPI / online</th><th class="n">Not paid</th><th class="n">Cancelled</th></tr></thead><tbody>
+      ${staff.map(s => `<tr><td><strong>${esc(s.name)}</strong>${s.role ? `<br><span class="muted small">${esc({ custodian: 'Custodian', manager: 'Manager', counter: 'Counter staff' }[s.role] || '')}${s.active ? '' : ' · removed'}</span>` : ''}</td>
+        <td class="n" data-l="Receipts">${s.n}</td><td class="n" data-l="Total"><strong>${esc(money(s.amount))}</strong></td><td class="n" data-l="Cash">${esc(money(s.cash))}</td><td class="n" data-l="UPI / online">${esc(money(s.upi + s.online))}</td>
+        <td class="n" data-l="Not paid">${s.pending ? `<span class="pill warn">${esc(money(s.pending))}</span><br><span class="muted small">${s.pending_n} receipts</span>` : '—'}</td>
+        <td class="n" data-l="Cancelled">${s.cancelled ? `${s.cancelled}<br><span class="muted small">${esc(money(s.cancelled_amount))}</span>` : '—'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><th>All staff</th><th class="n" data-l="Receipts">${tot.n}</th><th class="n" data-l="Total">${esc(money(tot.amount))}</th><th class="n" data-l="Cash">${esc(money(tot.cash))}</th><th class="n" data-l="UPI / online">${esc(money(tot.upi))}</th><th class="n" data-l="Not paid">${tot.pending ? esc(money(tot.pending)) : '—'}</th><th class="n" data-l="Cancelled">${tot.cancelled || '—'}</th></tr></tfoot></table></div>
+      <p class="muted small">Total counts receipts still active. Cash is what each person should hand over. Cancelled receipts are not in the total.</p>`
+    : '<div class="empty card"><p>No receipts in this period.</p></div>'}</section>`;
+}
+
 function act(a) {
   if (a === 'pd-0' || a === 'pd-1') { pdate = a === 'pd-0' ? today() : addDays(today(), 1); return draw(); }
   if (tab === 'summary') {
     if (a === 'print') printDoc(summaryHtml(data), 'a4');
-    if (a === 'csv') { const rows = [['Offering', 'Malayalam', 'Count', 'Amount (Rs)']]; data.offerings.forEach(o => rows.push([o.name, o.name_ml, o.qty, (o.amount / 100).toFixed(2)])); download(`${state.temple.slug}-offerings-${from}-to-${to}.csv`, csv(rows)); }
+    if (a === 'csv') { const rows = [['Offering', 'Malayalam', 'Count', 'Amount (Rs)']]; data.offerings.forEach(o => rows.push([o.name, o.name_ml, o.qty, (o.amount / 100).toFixed(2)]));
+      if (staff?.length) { rows.push([], ['Staff', 'Receipts', 'Total (Rs)', 'Cash (Rs)', 'UPI / online (Rs)', 'Not paid (Rs)', 'Cancelled']); staff.forEach(s => rows.push([s.name, s.n, (s.amount / 100).toFixed(2), (s.cash / 100).toFixed(2), ((s.upi + s.online) / 100).toFixed(2), (s.pending / 100).toFixed(2), s.cancelled])); }
+      download(`${state.temple.slug}-offerings-${from}-to-${to}.csv`, csv(rows)); }
   } else if (tab === 'priest') {
     if (a === 'print' || a === 'print80') printDoc(priestListHtml(data, a === 'print80' ? state.temple.settings.receipt.paper === '58' ? '58' : '80' : 'a4'), a === 'print80' ? (state.temple.settings.receipt.paper === '58' ? '58' : '80') : 'a4');
     if (a === 'csv') { const rows = [['Offering', 'Name', 'Star', 'Star (ml)', 'Qty', 'Receipt']]; data.groups.forEach(g => g.entries.forEach(e => rows.push([g.name, e.person, e.star ? STARS[e.star][1] : '', e.star ? STARS[e.star][0] : '', e.qty, e.no]))); download(`${state.temple.slug}-priest-list-${pdate}.csv`, csv(rows)); }

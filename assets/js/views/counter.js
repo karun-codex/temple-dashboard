@@ -3,7 +3,7 @@ import { state, get, post } from '../api.js';
 import { $, $$, esc, money, rupees, icon, sheet, toast, busy, can, today, addDays, niceDate, isTouch, confirmSheet } from '../ui.js';
 import { t, STARS, starLabel, findStars, offName, lang } from '../i18n.js';
 import { loadOfferings } from '../shell.js';
-import { printReceipt, slipCount, slipGroups, receiptText, waLink, qrSvg, upiLink, openWhatsApp } from '../print.js';
+import { printReceipt, slipCount, printModes, receiptText, waLink, qrSvg, upiLink, openWhatsApp } from '../print.js';
 import { newRef, add as outboxAdd } from '../outbox.js';
 
 const KEY = 'tc-cart-' + location.host;
@@ -15,11 +15,14 @@ const newPerson = () => ({ key: Math.random().toString(36).slice(2, 9), name: ''
 // Offerings tapped go to everyone on the receipt (cart.shared). A name can also have its own extra offerings
 // (person.items): tap "+ Only for this name", then the offering. target = -1 (everyone) or the name's index.
 function fresh() { return { date: today(), phone: '', people: [newPerson()], active: 0, target: -1, shared: [], ref: newRef() }; }
-const eligible = (p) => !!(p.name.trim() || p.star || cart.people.length === 1);
+const nkey = (p) => p.name.trim().toLowerCase().replace(/\s+/g, ' ');
+// An earlier card with the same name and star (the same person typed twice), or -1.
+const dupOf = (p) => { const k = nkey(p); if (!k) return -1; const i = cart.people.indexOf(p); return cart.people.findIndex((x, j) => j < i && nkey(x) === k && x.star === p.star); };
+const eligible = (p) => !!(p.name.trim() || p.star || cart.people.length === 1) && dupOf(p) < 0;
 const sameItem = (a, b) => a.offering_id ? a.offering_id === b.offering_id : (!b.offering_id && a.name === b.name && a.price === b.price);
 function itemsOf(p) {
   const out = eligible(p) ? cart.shared.map(i => ({ ...i })) : [];
-  p.items.forEach(i => { const ex = out.find(o => sameItem(o, i)); if (ex) ex.qty += i.qty; else out.push({ ...i }); });
+  p.items.forEach(i => { if (!out.some(o => sameItem(o, i))) out.push({ ...i, qty: 1 }); });
   return out;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} }
@@ -32,6 +35,9 @@ function load() {
       if (c.mode === 'all') c.people.forEach(p => { p.items = []; });
       if (c.mode === 'each') c.shared = [];
       delete c.mode; c.shared ||= []; c.ref ||= newRef();
+      // One offering once per name: no quantities, no repeats.
+      const once = (l) => l.filter((x, k) => l.findIndex(y => sameItem(x, y)) === k).map(x => ({ ...x, qty: 1 }));
+      c.shared = once(c.shared); c.people.forEach(p => { p.items = once(p.items).filter(x => !c.shared.some(y => sameItem(x, y))); });
       if (!(c.target >= 0 && c.target < c.people.length)) c.target = -1;
       return c;
     }
@@ -98,14 +104,14 @@ function drawDates() {
     <span class="chip date-pick" ${other ? 'aria-pressed="true"' : ''}>${icon('today')}<span>${other ? esc(niceDate(d)) : esc(t('Other day'))}</span><input type="date" min="${t0}" value="${d}" aria-label="${esc(t('Puja date'))}"></span>`;
 }
 
-const itemRow = (it, inc, dec) => `<div class="p-item"><span class="nm">${esc(it.name_ml || it.name)}${it.name_ml ? `<small>${esc(it.name)}</small>` : ''}${it.print_mode === 'separate' ? `<small class="own">${esc(t('Own slip'))}</small>` : ''}</span>
-  <span class="stepper"><button type="button" ${dec} aria-label="One less ${esc(it.name)}">−</button><span aria-label="Quantity">${it.qty}</span><button type="button" ${inc} aria-label="One more ${esc(it.name)}">+</button></span>
-  <span class="amt">${esc(money(it.qty * it.price))}</span></div>`;
+const itemRow = (it, rm) => `<div class="p-item"><span class="nm">${esc(it.name_ml || it.name)}${it.name_ml ? `<small>${esc(it.name)}</small>` : ''}${it.print_mode === 'separate' ? `<small class="own">${esc(t('Own slip'))}</small>` : ''}</span>
+  <span class="amt">${esc(money(it.price))}</span>
+  <button class="icon-btn small" type="button" ${rm} aria-label="${esc(t('Remove'))} ${esc(it.name)}">${icon('close')}</button></div>`;
 const forAllCount = () => cart.people.filter(eligible).length;
 function drawShared() {
   const box = $('#shared', root);
   const n = forAllCount(), each = cart.shared.reduce((a, i) => a + i.qty * i.price, 0);
-  const items = cart.shared.map((it, j) => itemRow(it, `data-sinc="${j}"`, `data-sdec="${j}"`)).join('');
+  const items = cart.shared.map((it, j) => itemRow(it, `data-srm="${j}"`)).join('');
   box.innerHTML = `<section class="shared-card ${cart.target === -1 ? 'on' : ''}" aria-label="${esc(t('Offerings'))}">
     <p class="eyebrow">${many() ? esc(t('For everyone')) : esc(t('Offerings'))}</p>
     ${items ? `<div class="p-items">${items}</div>${many() ? `<p class="shared-sum"><span>${esc(money(each))} × ${n} ${esc(t('names'))}</span><strong>${esc(money(each * n))}</strong></p>` : ''}`
@@ -117,13 +123,15 @@ function drawPeople() {
   const box = $('#people', root);
   box.innerHTML = cart.people.map((p, i) => {
     const tgt = cart.target === i;
-    const extras = p.items.map((it, j) => itemRow(it, `data-inc="${i}:${j}"`, `data-dec="${i}:${j}"`)).join('');
+    const extras = p.items.map((it, j) => itemRow(it, `data-rm="${i}:${j}"`)).join('');
+    const dup = dupOf(p);
     return `<article class="person ${i === cart.active ? 'active' : ''} ${tgt ? 'target' : ''}" data-person="${i}" aria-label="${esc(t('Name'))} ${i + 1}">
       <div class="person-row"><span class="person-no" aria-hidden="true">${i + 1}</span>
         <input class="p-name" data-name="${i}" value="${esc(p.name)}" placeholder="${esc(t('Name'))}" autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-label="${esc(t('Name'))} ${i + 1}">
         <button class="star-btn ${p.star ? 'set' : ''}" type="button" data-star="${i}">${p.star ? `<span class="ml" lang="ml">${esc(STARS[p.star][0])}</span>` : `<span class="muted">${esc(t('Star'))} ⌄</span>`}</button>
         ${many() ? `<button class="icon-btn" type="button" data-remove="${i}" aria-label="${esc(t('Remove'))} ${esc(pname(i))}">${icon('close')}</button>` : ''}
       </div>
+      ${dup >= 0 ? `<p class="dup-note">${esc(t('Same name and star as name'))} ${dup + 1}. ${esc(t('Remove one.'))}</p>` : ''}
       ${extras ? `<div class="p-items extra"><p class="eyebrow">${esc(t('Only for this name'))}</p>${extras}</div>` : ''}
       ${many() ? (tgt ? `<p class="target-note">${esc(t('Tap offerings for'))} <b>${esc(pname(i))}</b> <button class="btn small primary" type="button" data-target="-1">${esc(t('Done'))}</button></p>`
         : `<button class="link-btn" type="button" data-target="${i}">+ ${esc(t('Only for this name'))}</button>`) : ''}
@@ -131,6 +139,15 @@ function drawPeople() {
   }).join('');
 }
 
+// Shows or hides the "same name twice" line on each card without redrawing (keeps typing focus).
+function dupNotes() {
+  $$('.person', root).forEach(card => {
+    const i = +card.dataset.person, d = dupOf(cart.people[i]); let n = $('.dup-note', card);
+    if (d < 0) { if (n) n.remove(); return; }
+    if (!n) { n = document.createElement('p'); n.className = 'dup-note'; $('.person-row', card).after(n); }
+    n.textContent = `${t('Same name and star as name')} ${d + 1}. ${t('Remove one.')}`;
+  });
+}
 function visibleOfferings() {
   const all = (state.offerings || []).filter(o => o.active);
   const s = q.trim().toLowerCase();
@@ -143,15 +160,16 @@ function drawTiles() {
     : `<h2>${esc(t('Offerings'))}${many() ? ` <span class="muted">· ${esc(t('for everyone'))}</span>` : ''}</h2>`;
   $('.c-offerings', root).classList.toggle('only', cart.target >= 0);
   const list = visibleOfferings();
-  const src = targetList();
-  const qty = (o) => src.find(i => i.offering_id === o.id)?.qty || 0;
+  const tp = cart.target >= 0 ? cart.people[cart.target] : null;
+  // Badge: how many names get it. In "only for" mode a tile is marked when that name already has it.
+  const qty = (o) => tp ? (itemsOf(tp).some(i => i.offering_id === o.id) ? 1 : 0) : cart.people.filter(p => itemsOf(p).some(i => i.offering_id === o.id)).length;
   $('#tiles', root).innerHTML = list.map(o => {
     const n = qty(o);
     return `<button class="tile ${n ? 'on' : ''}" type="button" data-off="${o.id}" aria-label="${esc(o.name)}, ${esc(money(o.price))}${n ? ', ' + n + ' added' : ''}">
       <span>${o.name_ml ? `<span class="ml" lang="ml" style="display:block">${esc(o.name_ml)}</span><span class="en">${esc(o.name)}</span>` : `<span class="ml">${esc(o.name)}</span>`}</span>
       <span class="pr">${esc(money(o.price))}</span>
       ${o.print_mode === 'separate' ? `<span class="tag">${esc(t('Own slip'))}</span>` : ''}
-      ${n ? `<span class="qty">${n}</span>` : ''}</button>`;
+      ${n ? `<span class="qty">${tp ? '✓' : n}</span>` : ''}</button>`;
   }).join('') + `<button class="tile add" type="button" id="custom">${icon('plus')}<span>${esc(t('Other offering'))}</span></button>`
     + (!(state.offerings || []).some(o => o.active) && !q ? `<div class="setup-note"><p><strong>No offerings yet.</strong> A new temple starts empty.</p>${can('manager') ? `<p class="muted small">Add Archana, Pushpanjali and your other offerings with their prices once, and they appear here as tiles.</p><a class="btn primary small" href="/offerings" data-link>Add offerings</a>` : '<p class="muted small">Ask your manager or custodian to add the offerings list.</p>'}</div>` : '')
     + (!list.length && q ? `<p class="muted" style="grid-column:1/-1">No offering called “${esc(q)}”. Use <b>${esc(t('Other offering'))}</b> to add it.</p>` : '');
@@ -174,10 +192,20 @@ function setTarget(i) {
 function addOffering(o, custom = null) {
   const list = targetList();
   const it = custom ? { offering_id: null, name: custom.name, name_ml: '', price: custom.price, qty: 1, print_mode: custom.print_mode } : { offering_id: o.id, name: o.name, name_ml: o.name_ml, price: o.price, qty: 1, print_mode: o.print_mode };
-  const ex = list.find(i => sameItem(i, it));
-  if (ex) ex.qty = Math.min(999, ex.qty + 1); else list.push(it);
+  const nm = offName(it);
+  // One offering is done once for a name on a day: tapping it again takes it off.
+  const at = list.findIndex(i => sameItem(i, it));
+  if (at >= 0) { list.splice(at, 1); refresh(); return; }
+  if (cart.target >= 0) {
+    const p = cart.people[cart.target];
+    if (eligible(p) && cart.shared.some(i => sameItem(i, it))) { toast(`${nm}: ${t('already for everyone')}`); return; }
+  } else {
+    // Now for everyone: drop the same offering from any name's own list.
+    cart.people.forEach(p => { p.items = p.items.filter(i => !sameItem(i, it)); });
+  }
+  list.push(it);
   if (navigator.vibrate && isTouch()) navigator.vibrate(8);
-  if (cart.target >= 0 && isTouch()) toast(`${offName(it)} · ${pname(cart.target)}`);
+  if (cart.target >= 0 && isTouch()) toast(`${nm} · ${pname(cart.target)}`);
   refresh();
 }
 function addPerson() {
@@ -195,11 +223,7 @@ function wire() {
     if (!b) return;
     if (b.dataset.date) { cart.date = b.dataset.date; drawDates(); save(); return; }
     if (b.dataset.target !== undefined) return setTarget(+b.dataset.target);
-    if (b.dataset.sinc !== undefined || b.dataset.sdec !== undefined) {
-      const j = +(b.dataset.sinc ?? b.dataset.sdec); const it = cart.shared[j];
-      it.qty += b.dataset.sinc !== undefined ? 1 : -1; if (it.qty <= 0) cart.shared.splice(j, 1);
-      refresh(); return;
-    }
+    if (b.dataset.srm !== undefined) { cart.shared.splice(+b.dataset.srm, 1); refresh(); return; }
     if (b.dataset.off) { const o = state.offerings.find(x => x.id === +b.dataset.off); if (o) addOffering(o); return; }
     if (b.id === 'custom') return customSheet();
     if (b.dataset.star !== undefined) { cart.active = +b.dataset.star; return starSheet(cart.active); }
@@ -209,13 +233,7 @@ function wire() {
       if (cart.target === i) cart.target = -1; else if (cart.target > i) cart.target--;
       refresh(); return;
     }
-    if (b.dataset.inc || b.dataset.dec) {
-      const [i, j] = (b.dataset.inc || b.dataset.dec).split(':').map(Number);
-      const it = cart.people[i].items[j];
-      it.qty += b.dataset.inc ? 1 : -1;
-      if (it.qty <= 0) cart.people[i].items.splice(j, 1);
-      refresh(); return;
-    }
+    if (b.dataset.rm) { const [i, j] = b.dataset.rm.split(':').map(Number); cart.people[i].items.splice(j, 1); refresh(); return; }
     if (b.id === 'addp' || b.id === 'addp2') return addPerson();
     if (b.id === 'collect' || b.id === 'collect2') return collect();
     if (b.dataset.recall) {
@@ -234,7 +252,7 @@ function wire() {
     const n = e.target.dataset?.name;
     if (n !== undefined) {
       cart.people[+n].name = e.target.value;
-      drawShared(); drawTotals();
+      drawShared(); drawTiles(); drawTotals(); dupNotes();
       if (cart.target === +n) { const h = $('#offhead b', root); if (h) h.textContent = pname(+n); }
       save();
     }
@@ -334,18 +352,13 @@ function payload(method, paid) {
     people: withItems().map(p => ({ name: p.name.trim(), star: p.star, items: p.items.map(i => i.offering_id ? { offering_id: i.offering_id, qty: i.qty } : { name: i.name, price: i.price / 100, qty: i.qty, print_mode: i.print_mode }) })),
   };
 }
-// Print choices that give a different result for this receipt (none when they would all print the same).
-function printModes(draft) {
-  const sig = (m) => JSON.stringify(slipGroups(draft, m).map(g => g.people.map(p => [p.name, p.items.length])));
-  const seen = new Set(), out = [];
-  ['smart', 'one', 'person'].forEach(m => { const k = sig(m); if (!seen.has(k)) { seen.add(k); out.push(m); } });
-  return out;
-}
 const goodPhone = () => cart.phone.replace(/\D/g, '').length >= 10;
 function collect() {
   const people = withItems();
   const noName = cart.people.findIndex(p => itemsOf(p).length && !p.name.trim() && many());
   if (noName >= 0) { cart.active = noName; refresh(); toast(`${t('Please type name')} ${noName + 1}.`, true); $(`[data-name="${noName}"]`, root)?.focus(); return; }
+  const dup = cart.people.findIndex(p => dupOf(p) >= 0 && (p.items.length || cart.shared.length));
+  if (dup >= 0) { drawPeople(); toast(`${pname(dup)}: ${t('this name is entered twice. Remove one.')}`, true); $(`[data-name="${dup}"]`, root)?.focus(); return; }
   if (!people.length) return;
   if (!people[0].name.trim()) { toast(t('Please type the name.'), true); $('[data-name="0"]', root)?.focus(); return; }
   const pay = state.temple.settings.payments;
@@ -435,7 +448,7 @@ function collect() {
       state.offerings.forEach(o => { const n = withItems().reduce((a, p) => a + (p.items.find(i => i.offering_id === o.id)?.qty || 0), 0); o.uses += n; });
       const rc = r.receipt, ph = rc.phone || cart.phone;
       if (act === 'print') printReceipt(rc, mode);
-      if (sends) { const txt = receiptText(rc, { verify: true }); if (win) win.location.href = waLink(txt, ph); else openWhatsApp(txt, ph); }
+      if (sends) { const txt = receiptText(rc); if (win) win.location.href = waLink(txt, ph); else openWhatsApp(txt, ph); }
       done(d, rc, mode, { printed: act === 'print', sent: sends });
     } catch (ex) {
       win?.close();
@@ -488,7 +501,7 @@ function done(d, r, mode, how = {}) {
   d.querySelector('.sheet-body').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-d]'); if (!b) return;
     if (b.dataset.d === 'print') { printReceipt(r, mode); how.printed = true; draw(); }
-    if (b.dataset.d === 'wa') openWhatsApp(receiptText(r, { verify: r.pay_status !== 'paid' }), r.phone);
+    if (b.dataset.d === 'wa') openWhatsApp(receiptText(r), r.phone);
     if (b.dataset.d === 'paid') {
       busy(b, true);
       try { const x = await post(`/api/receipts/${r.id}/paid`, { method: r.method === 'online' ? 'upi' : r.method }); r = x.receipt; how.sent = false; draw(); printReceipt(r, mode); how.printed = true; draw(); }

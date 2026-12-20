@@ -292,6 +292,13 @@ async function renderInvite(token) {
     catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); busy(b, false); }
   });
 }
+// A wrong name or star is not edited on the receipt: the devotee asks the temple office, who correct it.
+function fixBox(r, s) {
+  const ph = String(s.phone || ''), d = ph.replace(/\D/g, ''), mob = d.length === 10 && /^[6-9]/.test(d) ? '91' + d : d.length === 12 && d.startsWith('91') ? d : '';
+  const msg = `Correction for receipt ${r.code} (puja ${r.puja_date}): `;
+  return `<div class="rp-fix"><p class="small"><b>Need a correction?</b> Contact the temple office with the receipt number.</p>
+    ${ph ? `<div class="row">${mob ? `<a class="btn small" href="https://wa.me/${mob}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp the office</a>` : ''}<a class="btn small" href="tel:${esc(ph.replace(/[^\d+]/g, ''))}">Call ${esc(ph)}</a></div>` : '<p class="muted small">Please tell the counter staff at the temple.</p>'}</div>`;
+}
 // Demo only: what the devotee sees when they open the WhatsApp link.
 async function renderDemoReceipt(token) {
   let d;
@@ -304,8 +311,8 @@ async function renderDemoReceipt(token) {
       <ol class="rp-people">${r.people.map(p => `<li><p class="rp-name">${esc(p.name)}${p.star ? ` <span class="rp-star" lang="ml">${esc(STARS[p.star][0])} · ${esc(STARS[p.star][1])}</span>` : ''}</p><ul>${p.items.map(i => `<li><span>${esc(i.name_ml ? i.name_ml + ' · ' + i.name : i.name)}${i.qty > 1 ? ' × ' + i.qty : ''}</span><span>${esc(money(i.amount))}</span></li>`).join('')}</ul></li>`).join('')}</ol>
       ${r.adjust ? `<p class="rp-adj"><span>Adjustment${r.adjust_note ? ' (' + esc(r.adjust_note) + ')' : ''}</span><span>${r.adjust > 0 ? '+' : '−'} ${esc(money(Math.abs(r.adjust)))}</span></p>` : ''}
       <p class="rp-total"><span>Total</span><strong>${esc(money(r.total))}</strong></p>
-      <div class="rp-actions">${r.verified_at ? '<p class="rp-done">✓ You confirmed these details.</p>' : '<p class="muted small">Please check the names, stars and offerings.</p><button class="btn primary block" id="dv" type="button">Details are correct</button>'}
-      ${r.pay_status !== 'paid' && s.payments.upi_vpa ? `<div class="rp-pay"><h2>Pay ${esc(money(r.total))}</h2><p class="muted small">${state.sb ? `Pay by UPI to <b>${esc(s.payments.upi_vpa)}</b>${s.payments.upi_name ? ' (' + esc(s.payments.upi_name) + ')' : ''}, or at the temple counter.` : 'On the live site this shows the UPI QR and the Razorpay button.'}</p></div>` : ''}</div></section></main>`;
+      <div class="rp-actions">${r.pay_status === 'paid' || r.status === 'cancelled' ? '' : r.verified_at ? '<p class="rp-done">✓ You confirmed these details.</p>' : '<p class="muted small">Please check the names, stars and offerings before you pay.</p><button class="btn primary block" id="dv" type="button">Details are correct</button>'}
+      ${r.pay_status !== 'paid' && s.payments.upi_vpa ? `<div class="rp-pay"><h2>Pay ${esc(money(r.total))}</h2><p class="muted small">${state.sb ? `Pay by UPI to <b>${esc(s.payments.upi_vpa)}</b>${s.payments.upi_name ? ' (' + esc(s.payments.upi_name) + ')' : ''}, or at the temple counter.` : 'On the live site this shows the UPI QR and the Razorpay button.'}</p></div>` : ''}${fixBox(r, s)}</div></section></main>`;
   $('#dv')?.addEventListener('click', async () => { await api('POST', `/api/r/${token}/verify`); renderDemoReceipt(token); });
 }
 

@@ -30,6 +30,12 @@ export function slipGroups(r, mode = 'smart') {
   return out;
 }
 export const slipCount = (r, mode) => slipGroups(r, mode).length;
+// Print choices that give a different result for this receipt (one or none means: do not ask).
+export function printModes(r) {
+  const seen = new Set(), out = [];
+  ['smart', 'one', 'person'].forEach(m => { const k = JSON.stringify(slipGroups(r, m).map(g => g.people.map(p => [p.name, p.items.length]))); if (!seen.has(k)) { seen.add(k); out.push(m); } });
+  return out;
+}
 
 // Amount adjustment (+ earlier balance / - reduction) with its reason, shown above the total.
 export const adjText = (r) => r.adjust ? `${t('Adjustment')}${r.adjust_note ? ' (' + r.adjust_note + ')' : ''}` : '';
@@ -80,7 +86,7 @@ export function printDoc(inner, paper = 'a4') {
   });
 }
 
-export function receiptText(r, { verify = false } = {}) {
+export function receiptText(r) {
   const T = state.temple, s = T.settings;
   const lines = [`🙏 *${T.name}*${s.name_ml ? `\n${s.name_ml}` : ''}`, `Receipt ${r.code}`, `Puja date: ${niceDate(r.puja_date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`, ''];
   r.people.forEach(p => {
@@ -90,7 +96,9 @@ export function receiptText(r, { verify = false } = {}) {
   if (r.adjust) lines.push(`  ${adjText(r)}: ${adjAmount(r)}`);
   const paid = r.pay_status === 'paid', online = r.method === 'online';
   lines.push('', `Total: *${money(r.total)}*`, paid ? `Paid (${METHOD[r.method] || r.method})` : online ? 'Not paid yet' : 'Not paid yet · please pay at the temple counter');
-  lines.push('', verify || !paid ? `Please check the names and stars${online && !paid ? ' and pay' : ''} here:\n${r.url}` : `Receipt: ${r.url}`);
+  // Paid: just the receipt (nothing left to confirm). Not paid: check before paying.
+  if (paid || r.status === 'cancelled') lines.push('', `Receipt: ${r.url}`, s.phone ? `Any correction: please contact the temple office, ${s.phone}` : 'Any correction: please contact the temple office.');
+  else lines.push('', `Please check the names, stars and offerings${online ? ' and pay' : ''} here:\n${r.url}`);
   return lines.join('\n');
 }
 export function waLink(text, phone) {

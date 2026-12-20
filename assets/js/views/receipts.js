@@ -2,7 +2,7 @@
 import { state, get, post } from '../api.js';
 import { $, esc, money, icon, sheet, toast, busy, can, today, niceDate, niceTime, confirmSheet, setUrl, curPath } from '../ui.js';
 import { t, STARS, offName, lang } from '../i18n.js';
-import { printReceipt, slipCount, receiptText, openWhatsApp, qrSvg, upiLink, adjText, adjAmount } from '../print.js';
+import { printReceipt, slipCount, printModes, receiptText, openWhatsApp, qrSvg, upiLink, adjText, adjAmount } from '../print.js';
 
 let root, date, qtext = '', page = 1, filter = '', timer, goFn;
 
@@ -57,11 +57,10 @@ export async function openReceipt(id, fromUrl = false) {
         <ul>${p.items.map(i => `<li><span>${esc(offName(i))}${i.qty > 1 ? ' × ' + i.qty : ''}${i.print_mode === 'separate' ? ' <span class="pill" style="font-size:.7rem">' + esc(t('Own slip')) + '</span>' : ''}</span><span class="num">${esc(money(i.amount))}</span></li>`).join('')}</ul></div>`).join('')}</div>
       ${r.adjust ? `<p class="co-adjline"><span>${esc(adjText(r))}</span><span class="num">${esc(adjAmount(r))}</span></p>` : ''}
       <p class="co-total"><span>${esc(t('Total'))}</span><strong>${esc(money(r.total))}</strong></p>
-      ${r.status === 'active' ? `<div class="seg" role="group" aria-label="${esc(t('How to print'))}">${['smart', 'one', 'person'].map(m => `<button type="button" data-pm="${m}" aria-pressed="${m === mode}">${esc(t({ smart: 'Smart', one: 'One slip', person: 'Per name' }[m]))} <span class="muted small">${slipCount(r, m)}</span></button>`).join('')}</div>` : ''}
+      ${r.status === 'active' && printModes(r).length > 1 ? `<div class="seg" role="group" aria-label="${esc(t('How to print'))}">${printModes(r).map(m => `<button type="button" data-pm="${m}" aria-pressed="${m === mode}">${esc(t({ smart: 'Smart', one: 'One slip', person: 'Per name' }[m]))} <span class="muted small">${slipCount(r, m)}</span></button>`).join('')}</div>` : ''}
       <div class="actions-grid">
         <button class="btn" type="button" data-a="print">${icon('print')} ${esc(t('Reprint'))}</button>
         <button class="btn" type="button" data-a="wa">${icon('whatsapp')} WhatsApp</button>
-        <button class="btn" type="button" data-a="verify">${icon('check')} ${esc(t('Send to verify'))}</button>
         <button class="btn" type="button" data-a="copy">${icon('link')} Copy link</button>
       </div>
       <div id="payx"></div>
@@ -78,7 +77,6 @@ export async function openReceipt(id, fromUrl = false) {
     const a = b.dataset.a; if (!a) return;
     if (a === 'print') printReceipt(r, mode);
     if (a === 'wa') openWhatsApp(receiptText(r), r.phone);
-    if (a === 'verify') openWhatsApp(receiptText(r, { verify: true }), r.phone);
     if (a === 'copy') { try { await navigator.clipboard.writeText(r.url); toast('Link copied.'); } catch (x) { prompt('Copy this link', r.url); } }
     if (a === 'paid') {
       busy(b, true);

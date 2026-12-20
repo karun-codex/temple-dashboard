@@ -637,3 +637,8 @@ summary.sum-link::after { content: '⌄'; margin-left: 8px; transition: transfor
 details[open] > summary.sum-link::after { transform: rotate(180deg); }
 details.co-adj > summary::after { content: '⌄'; margin-left: auto; transition: transform .2s; }
 details.co-adj[open] > summary::after { transform: rotate(180deg); }
+.dup-note { margin: 0; padding: 6px 10px; border-radius: 10px; background: color-mix(in oklab, var(--bad) 10%, var(--card)); color: var(--bad); font-size: .88rem; font-weight: 600; }
+.p-item .icon-btn.small { width: 36px; height: 36px; min-height: 36px; }
+.p-item .icon-btn.small svg { width: 16px; height: 16px; }
+.rp-fix { display: grid; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.rp-fix .row { gap: 8px; flex-wrap: wrap; }

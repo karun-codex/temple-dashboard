@@ -96,6 +96,11 @@ const ML = {
   'Pick what to remove.': 'എന്ത് മായ്ക്കണം എന്ന് തിരഞ്ഞെടുക്കുക.',
   'This cannot be undone.': 'ഇത് തിരിച്ചെടുക്കാൻ പറ്റില്ല.',
   'Removed': 'മായ്ച്ചു',
+  'Same name and star as name': 'ഇതേ പേരും നാളും മുകളിൽ ഉണ്ട്: പേര്',
+  'Remove one.': 'ഒന്ന് മാറ്റുക.',
+  'already for everyone': 'എല്ലാവർക്കും ഇതിനകം ചേർത്തിട്ടുണ്ട്',
+  'this name is entered twice. Remove one.': 'ഈ പേര് രണ്ടു തവണ ഉണ്ട്. ഒന്ന് മാറ്റുക.',
+  'Need a correction? Contact the temple office': 'തിരുത്തൽ വേണോ? ക്ഷേത്ര ഓഫീസിനെ ബന്ധപ്പെടുക',
 };
 
 export function lang() { return state.temple?.settings?.ui_lang === 'en' ? 'en' : 'ml'; }

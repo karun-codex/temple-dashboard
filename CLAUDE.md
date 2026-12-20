@@ -102,6 +102,16 @@ Schema changes: add a new numbered step in `migrate()` (`app/core.php`); never e
   (`cart.shared`; every name with a name or star, or the only name). Each name card has "+ Only for this name"
   (`cart.target` = that index): offerings tapped then go to that name only (`person.items`, extras), "Done" goes
   back to everyone. The receipt merges shared + extras per name (`itemsOf()`). Old drafts are converted on load.
+  **One offering = once per name per day** (owner's rule): no quantity steppers; tapping a tile again takes it off;
+  an offering already "for everyone" cannot be added again to one name ("already for everyone"); adding one to
+  everyone removes it from names' own lists; the tile badge shows how many names get it. The same name + star typed
+  twice gets a red note, is not counted, and Collect refuses until one is removed (`dupOf()`).
+- **After payment nothing to confirm:** the receipt link (`fixBox()` in shell.js) shows "Details are correct" only
+  while not paid; paid/cancelled receipts show "Need a correction? Contact the temple office" (WhatsApp/Call the
+  office phone from Settings → Temple, message with the receipt number). Corrections are made by staff, never by the
+  devotee on the receipt. WhatsApp text: paid = receipt link + "Any correction: contact the temple office {phone}";
+  not paid = "Please check the names, stars and offerings here". "Send to verify" button removed (Receipts too);
+  Receipts shows print choices only when they differ (`printModes()` in print.js).
 - **Collect window:** summary with "← Change", "± Adjust amount" accordion (**manager/custodian only**, server
   refuses others, 0007), total, payment (shown only when more than one method), phone, print choice (only the
   choices that give a different result; hidden when all print the same). Buttons: cash/card → Save / Save and
@@ -279,6 +289,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-20: One offering once per name (no quantities, tap again to take off, no repeat of an offering already for everyone, same name twice flagged); paid receipts no longer ask "details are correct": "Need a correction? Contact the temple office" instead.
 - 2026-12-20: Counter: no "same/different" switch (offerings for everyone + "only for this name" extras); Collect: adjustment as a manager-only accordion, print choices only when they differ, Save / Save and print, "confirm on WhatsApp first, collect later", one clear after-save screen with Payment received; blank thermal print on tablets fixed; next receipt number (continue a receipt book); backup download / restore; custodian-only test data removal with password (0007).
 - 2026-12-20: Amount adjustment (+ earlier balance / − reduction, with a reason) on receipts; on slip, reports and staff report (0006).
 - 2026-12-20: Works without internet: counter draft kept on the device, offline receipts kept and sent later (outbox), no doubles (0005 client_ref), app opens offline (service worker).

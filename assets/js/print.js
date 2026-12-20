@@ -1,7 +1,7 @@
 // Slips (thermal 58/80 mm or A4), printed lists, WhatsApp text, QR codes.
 import { state } from './api.js';
 import { esc, money, niceDate, niceTime, sheet, toast } from './ui.js';
-import { STARS } from './i18n.js';
+import { STARS, t } from './i18n.js';
 import qrcode from './qrcode.js';
 
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
@@ -31,6 +31,11 @@ export function slipGroups(r, mode = 'smart') {
 }
 export const slipCount = (r, mode) => slipGroups(r, mode).length;
 
+// Amount adjustment (+ earlier balance / - reduction) with its reason, shown above the total.
+export const adjText = (r) => r.adjust ? `${t('Adjustment')}${r.adjust_note ? ' (' + r.adjust_note + ')' : ''}` : '';
+export const adjAmount = (r) => `${r.adjust > 0 ? '+' : '−'} ${money(Math.abs(r.adjust))}`;
+const adjLine = (r) => r.adjust ? `<div class="s-line"><span>${esc(adjText(r))}</span><span>${esc(adjAmount(r))}</span></div>` : '';
+
 function slipHtml(r, g, idx, n) {
   const T = state.temple, s = T.settings, rs = s.receipt;
   const sub = g.people.reduce((a, p) => a + p.items.reduce((b, i) => b + i.amount, 0), 0);
@@ -45,8 +50,9 @@ function slipHtml(r, g, idx, n) {
     ${tag}
     ${g.people.map(p => `<div class="s-person"><p>${esc(p.name)}${p.star ? ` · <span lang="ml">${esc(starTxt(p.star))}</span>` : ''}</p>
       ${p.items.map(i => `<div class="s-line"><span>${esc(itemTxt(i))}${i.deity ? ` <small>(${esc(i.deity)})</small>` : ''}${i.qty > 1 ? ' × ' + i.qty : ''}</span><span>${esc(money(i.amount))}</span></div>`).join('')}</div>`).join('')}
-    <div class="s-total"><span>${n > 1 ? 'This slip' : 'Total'}</span><span>${esc(money(sub))}</span></div>
-    ${n > 1 ? `<div class="s-line"><span>Receipt total</span><span>${esc(money(r.total))}</span></div>` : ''}
+    ${n === 1 ? adjLine(r) : ''}
+    <div class="s-total"><span>${n > 1 ? 'This slip' : 'Total'}</span><span>${esc(money(n > 1 ? sub : r.total))}</span></div>
+    ${n > 1 ? `${idx === 0 ? adjLine(r) : ''}<div class="s-line"><span>Receipt total</span><span>${esc(money(r.total))}</span></div>` : ''}
     <div class="s-line"><span>${esc(METHOD[r.method] || r.method)}</span><span>${r.status === 'cancelled' ? 'CANCELLED' : r.pay_status === 'paid' ? 'Paid' : 'NOT PAID'}</span></div>
     ${rs.footer ? `<div class="s-foot">${esc(rs.footer)}</div>` : ''}
     ${rs.link_qr && idx === 0 ? `<div class="s-qr">${qrSvg(r.url)}<span>Scan to check this receipt</span></div>` : ''}
@@ -80,6 +86,7 @@ export function receiptText(r, { verify = false } = {}) {
     lines.push(`*${p.name}*${p.star ? ` (${STARS[p.star][1]})` : ''}`);
     p.items.forEach(i => lines.push(`  • ${i.name}${i.qty > 1 ? ' × ' + i.qty : ''}: ${money(i.amount)}`));
   });
+  if (r.adjust) lines.push(`  ${adjText(r)}: ${adjAmount(r)}`);
   lines.push('', `Total: *${money(r.total)}*`, r.pay_status === 'paid' ? `Paid (${METHOD[r.method] || r.method})` : 'Not paid yet');
   lines.push('', verify || r.pay_status !== 'paid' ? `Please check the names and stars${r.pay_status !== 'paid' ? ' and pay' : ''} here:\n${r.url}` : `View receipt: ${r.url}`);
   return lines.join('\n');

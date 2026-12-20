@@ -94,6 +94,13 @@ const errors = [];
   ok((await call(cu, 'POST', `/api/receipts/${cx.d.receipt.id}/cancel`, { reason: 'Wrong entry' })).ok, 'custodian cancels a receipt');
   const st2 = (await call(cu, 'GET', `/api/reports/staff?from=${day}&to=${day}`)).d.staff.find(x => x.name === 'Ravi Menon');
   ok(st2.n === 1 && st2.amount === 71100 && st2.cancelled === 1 && st2.cancelled_amount === 2000, 'staff report: cancelled counted apart, not in the total');
+  const ad = await call(cu, 'POST', '/api/receipts', { method: 'cash', adjust: '-5', adjust_note: 'Rounded off', people: [{ name: 'Adj', items: [{ offering_id: o1.d.offering.id }] }] });
+  ok(ad.ok && ad.d.receipt.total === 1500 && ad.d.receipt.adjust === -500 && ad.d.receipt.adjust_note === 'Rounded off', 'receipt with a -₹5 adjustment: total ₹15');
+  ok(!(await call(cu, 'POST', '/api/receipts', { method: 'cash', adjust: '10', people: [{ name: 'Adj', items: [{ offering_id: o1.d.offering.id }] }] })).ok, 'adjustment without a reason refused');
+  const st3 = (await call(cu, 'GET', `/api/reports/staff?from=${day}&to=${day}`)).d.staff.find(x => x.name === 'Ravi Menon');
+  ok(st3.adjust === -500 && st3.adjust_n === 1 && st3.amount === 71100 + 1500, 'staff report shows the adjustment');
+  const sm = await call(cu, 'GET', `/api/reports/summary?from=${day}&to=${day}&basis=collected`);
+  ok(sm.d.offerings.some(o => o.name === 'Adjustment' && o.amount === -500) && sm.d.offerings.reduce((a2, o) => a2 + o.amount, 0) === sm.d.totals.amount, 'offering report: Adjustment line, offerings add up to the money total');
   // 6. Second temple with the same custodian phone: logins kept apart.
   await pf.goto(BASE + '/platform'); await pf.click('#addt');
   await pf.fill('#at input[name=name]', 'Sree Bhagavathi Temple'); await pf.fill('#at input[name=slug]', 'devi');
@@ -186,6 +193,17 @@ const errors = [];
   ok(/^[\u0D00-\u0D7F ]+$/.test(typed) && typed.includes(' '), 'Manglish typed in the Malayalam field: ' + typed);
   await cu.screenshot({ path: `${SHOTS}/sb-manglish-390.png` });
   await cu.keyboard.press('Escape');
+  // Adjustment on the Collect screen
+  await cu.goto(BASE + '/t/krishna/counter'); await cu.waitForSelector('[data-off]');
+  await cu.fill('.p-name', 'Adjust Test'); await cu.click('[data-off]'); await cu.click('#collect'); await cu.waitForSelector('#adjt');
+  await cu.click('#adjt'); await cu.fill('#adja', '10'); await cu.click('[data-an="Last balance"]');
+  ok((await cu.textContent('#cotot')).includes('30'), 'Collect: +₹10 adjustment makes the total ₹30');
+  await cu.screenshot({ path: `${SHOTS}/sb-adjust-390.png` });
+  await cu.click('[data-act="save"]'); await cu.waitForSelector('.done-view');
+  const lastR = (await call(cu, 'GET', '/api/receipts?date=' + day)).d.receipts[0];
+  const lastD = await call(cu, 'GET', '/api/receipts/' + lastR.id);
+  ok(lastD.d.receipt.total === 3000 && lastD.d.receipt.adjust === 1000 && lastD.d.receipt.adjust_note.length > 0, 'saved with the adjustment and its reason');
+  await cu.click('[data-close]');
   // Console: custodian add with email, edit, remove
   const ca = await call(pf, 'POST', '/api/platform/temples/krishna', { act: 'custodian_add', name: 'Second Custodian', phone: '9847000021', email: 'cust2@example.com' });
   ok(ca.ok && ca.d.emailed === true, 'console adds a custodian with email');

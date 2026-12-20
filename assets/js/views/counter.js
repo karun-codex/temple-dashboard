@@ -7,6 +7,8 @@ import { printReceipt, slipCount, receiptText, waLink, qrSvg, upiLink, openWhats
 import { newRef, add as outboxAdd } from '../outbox.js';
 
 const KEY = 'tc-cart-' + location.host;
+// Amount adjustment on the receipt being collected: + an earlier balance, - a reduction (paise), with a reason.
+let adj = { paise: 0, note: '' };
 let cart, root, q = '', recallTimer, keyHandler;
 
 const newPerson = () => ({ key: Math.random().toString(36).slice(2, 9), name: '', star: 0, items: [] });
@@ -322,6 +324,7 @@ function customSheet() {
 function payload(method, paid) {
   return {
     puja_date: cart.date, phone: cart.phone, method, paid, client_ref: cart.ref,
+    ...(adj.paise ? { adjust: (adj.paise / 100).toFixed(2), adjust_note: adj.note.trim() } : {}),
     people: cart.people.filter(p => p.items.length).map(p => ({ name: p.name.trim(), star: p.star, items: p.items.map(i => i.offering_id ? { offering_id: i.offering_id, qty: i.qty } : { name: i.name, price: i.price / 100, qty: i.qty, print_mode: i.print_mode }) })),
   };
 }
@@ -336,13 +339,24 @@ function collect() {
   const label = { cash: t('Cash'), upi: 'UPI', card: t('Card'), online: t('Pay link') };
   const draft = { people: people.map(p => ({ ...p, items: p.items.map(i => ({ ...i, amount: i.qty * i.price })) })) };
   const sum = total();
+  adj = { paise: 0, note: '' };
+  const fin = () => sum + adj.paise;
   let method = 'cash', mode = 'smart';
   const d = sheet({
     title: `${t('Collect')} · ${niceDate(cart.date)}`,
     body: `<div id="co">
       <div class="co-sum">${people.map(p => `<div class="co-person"><p>${esc(p.name)}${p.star ? ` <span class="muted small" lang="ml">· ${esc(starLabel(p.star, lang() === 'ml' ? 'ml' : 'en'))}</span>` : ''}</p>
         <ul>${p.items.map(i => `<li><span>${esc(offName(i))}${i.qty > 1 ? ' × ' + i.qty : ''}</span><span class="num">${esc(money(i.qty * i.price))}</span></li>`).join('')}</ul></div>`).join('')}</div>
-      <p class="co-total"><span>${esc(t('Total'))}</span><strong>${esc(money(sum))}</strong></p>
+      <div class="co-adj" id="adj">
+        <button type="button" class="btn ghost small" id="adjt" aria-expanded="false">± ${esc(t('Adjust amount'))}</button>
+        <div id="adjbox" class="stack" hidden style="gap:8px;margin-top:8px">
+          <div class="seg" role="group" aria-label="${esc(t('Adjust amount'))}"><button type="button" data-as="1" aria-pressed="true">+ ${esc(t('Add'))} <span class="muted small">${esc(t('earlier balance'))}</span></button><button type="button" data-as="-1" aria-pressed="false">− ${esc(t('Reduce'))}</button></div>
+          <div class="grid2"><label>${esc(t('Amount'))} (₹)<input id="adja" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
+            <label>${esc(t('Reason'))} <span class="hint">${esc(t('shown on the receipt'))}</span><input id="adjn" maxlength="120" autocomplete="off" placeholder="${esc(t('e.g. last balance'))}"></label></div>
+          <div class="row" style="gap:6px">${['Last balance', 'Paid extra last time', 'Rounded off', 'Concession'].map(x => `<button type="button" class="chip" data-an="${esc(x)}">${esc(t(x))}</button>`).join('')}</div>
+        </div></div>
+      <p class="co-total"><span>${esc(t('Total'))}</span><strong id="cotot">${esc(money(sum))}</strong></p>
+      <p class="muted small" id="coadjl" hidden></p>
       <div class="co-sec"><p>${esc(t('Payment'))}</p><div class="seg" role="group" aria-label="${esc(t('Payment'))}">${methods.map(m => `<button type="button" data-m="${m}" aria-pressed="${m === method}">${esc(label[m])}</button>`).join('')}</div>
         <div id="mext"></div></div>
       <div class="co-sec"><p>${esc(t('How to print'))}</p><div class="seg" role="group" aria-label="${esc(t('How to print'))}">
@@ -358,8 +372,8 @@ function collect() {
     pmh.textContent = `${hints[mode]} ${slipCount(draft, mode)} slip${slipCount(draft, mode) > 1 ? 's' : ''}.`;
     const phoneField = `<label style="margin-top:8px">${esc(t('Phone'))} ${method === 'online' ? '' : `<span class="hint">(${esc(t('optional'))}, for WhatsApp)</span>`}<input id="cop" type="tel" inputmode="numeric" maxlength="14" value="${esc(cart.phone)}" placeholder="98xxxxxxxx"></label>`;
     if (method === 'upi') {
-      const link = upiLink(sum, 'Temple offering');
-      ext.innerHTML = `<div class="upi-box" style="margin-top:8px">${qrSvg(link, 'UPI QR code')}<p><strong>${esc(money(sum))}</strong> · ${esc(state.temple.settings.payments.upi_vpa)}</p><p class="muted small">Ask the devotee to scan and pay. Tap “${esc(t('Payment received'))}” once the money shows on your phone.</p></div>${phoneField}`;
+      const link = upiLink(fin(), 'Temple offering');
+      ext.innerHTML = `<div class="upi-box" style="margin-top:8px">${qrSvg(link, 'UPI QR code')}<p><strong>${esc(money(fin()))}</strong> · ${esc(state.temple.settings.payments.upi_vpa)}</p><p class="muted small">Ask the devotee to scan and pay. Tap “${esc(t('Payment received'))}” once the money shows on your phone.</p></div>${phoneField}`;
       foot.innerHTML = `<button class="btn" type="button" data-act="pending">${esc(t('Save as not paid'))}</button><button class="btn primary" type="button" data-act="print" data-paid="1">${icon('check')} ${esc(t('Payment received'))}</button>`;
     } else if (method === 'online') {
       ext.innerHTML = `<p class="muted small" style="margin-top:8px">The receipt is saved as not paid. The devotee gets a link on WhatsApp to check the details and pay online.</p>${phoneField}`;
@@ -371,13 +385,29 @@ function collect() {
     d.querySelector('#cop').addEventListener('input', (e) => { cart.phone = e.target.value; save(); });
   };
   drawExt();
+  let adjSign = 1;
+  const drawAdj = () => {
+    const a = Math.round((parseFloat(d.querySelector('#adja').value) || 0) * 100);
+    adj = { paise: adjSign * Math.max(0, a), note: d.querySelector('#adjn').value };
+    d.querySelector('#cotot').textContent = money(fin());
+    const l = d.querySelector('#coadjl'); l.hidden = !adj.paise;
+    l.textContent = adj.paise ? `${t('Offerings')} ${money(sum)} ${adj.paise > 0 ? '+' : '−'} ${money(Math.abs(adj.paise))}${adj.note.trim() ? ' (' + adj.note.trim() + ')' : ''}` : '';
+    if (method === 'upi') drawExt();
+  };
+  d.querySelector('#adja').addEventListener('input', drawAdj);
+  d.querySelector('#adjn').addEventListener('input', drawAdj);
   d.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'adjt') { const box = d.querySelector('#adjbox'); box.hidden = !box.hidden; b.setAttribute('aria-expanded', !box.hidden); if (!box.hidden) d.querySelector('#adja').focus(); return; }
+    if (b.dataset.as) { adjSign = +b.dataset.as; d.querySelectorAll('[data-as]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawAdj(); return; }
+    if (b.dataset.an) { const n = d.querySelector('#adjn'); n.value = t(b.dataset.an); drawAdj(); return; }
     if (b.dataset.m) { method = b.dataset.m; d.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawExt(); return; }
     if (b.dataset.pm) { mode = b.dataset.pm; d.querySelectorAll('[data-pm]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawExt(); return; }
     if (b.dataset.act) {
       const act = b.dataset.act;
       const paid = method === 'upi' ? !!b.dataset.paid : true;
+      if (adj.paise && !adj.note.trim()) { toast(t('Please write why the amount is adjusted.'), true); d.querySelector('#adjn').focus(); return; }
+      if (fin() < 0) { toast(t('The reduction cannot be more than the total.'), true); d.querySelector('#adja').focus(); return; }
       if (method === 'online' && cart.phone.replace(/\D/g, '').length < 10) { toast('Add the phone number to send the link.', true); d.querySelector('#cop')?.focus(); return; }
       const win = act === 'wa' && !state.demo ? window.open('', '_blank') : null;
       busy(b, true);
@@ -401,7 +431,7 @@ function collect() {
 
 function savedOffline(d, method, paid) {
   const body = payload(method, paid);
-  const total = cart.people.reduce((a, p) => a + p.items.reduce((x, i) => x + i.qty * i.price, 0), 0);
+  const total = cart.people.reduce((a, p) => a + p.items.reduce((x, i) => x + i.qty * i.price, 0), 0) + adj.paise;
   outboxAdd(body, { names: body.people.map(p => p.name || '—').join(', '), total, date: cart.date });
   state.offerings.forEach(o => { const n = cart.people.reduce((a, p) => a + (p.items.find(i => i.offering_id === o.id)?.qty || 0), 0); o.uses += n; });
   cart = fresh(); save(); q = '';

@@ -40,3 +40,31 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end $$;
 select 'ALL CHECKS PASSED (with 0005)' as result;
+
+-- 0006: adjustment + / - with a reason, in the total, in the money and offering totals, reversed on cancel.
+do $$
+declare t1 bigint; u1 uuid; o1 bigint; price int; a jsonb; m0 bigint; m1 bigint; c1 bigint;
+begin
+  select id into t1 from public.temples order by id limit 1;
+  select p.user_id into u1 from public.profiles p where p.temple_id = t1 and p.role = 'custodian' and p.active limit 1;
+  select id, offerings.price into o1, price from public.offerings where temple_id = t1 and active limit 1;
+  perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
+  select coalesce(sum(amount), 0) into m0 from public.day_money where temple_id = t1;
+  a := public.create_receipt(jsonb_build_object('adjust', '50.5', 'adjust_note', 'Last balance', 'people', jsonb_build_array(jsonb_build_object('name', 'Adj', 'items', jsonb_build_array(jsonb_build_object('offering_id', o1))))));
+  if (a->>'total')::int <> price + 5050 or (a->>'adjust')::int <> 5050 or a->>'adjust_note' <> 'Last balance' then raise exception 'FAIL adjustment total %', a; end if;
+  select coalesce(sum(amount), 0) into m1 from public.day_money where temple_id = t1;
+  if m1 - m0 <> price + 5050 then raise exception 'FAIL money totals miss the adjustment'; end if;
+  select coalesce(sum(amount), 0) into c1 from public.day_counts where temple_id = t1 and okey = 'adj' and basis = 'c';
+  if c1 <> 5050 then raise exception 'FAIL adjustment line in offering report: %', c1; end if;
+  perform public.cancel_receipt((a->>'id')::bigint, 'test');
+  select coalesce(sum(amount), 0) into c1 from public.day_counts where temple_id = t1 and okey = 'adj' and basis = 'c';
+  if c1 <> 0 then raise exception 'FAIL cancel did not reverse the adjustment'; end if;
+  begin perform public.create_receipt(jsonb_build_object('adjust', '-5', 'people', jsonb_build_array(jsonb_build_object('name', 'Adj', 'items', jsonb_build_array(jsonb_build_object('offering_id', o1)))))); raise exception 'FAIL no reason accepted';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.create_receipt(jsonb_build_object('adjust', (-(price / 100.0) - 1)::text, 'adjust_note', 'x', 'people', jsonb_build_array(jsonb_build_object('name', 'Adj', 'items', jsonb_build_array(jsonb_build_object('offering_id', o1)))))); raise exception 'FAIL reduction above total accepted';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  a := public.create_receipt(jsonb_build_object('adjust', (-(price / 100.0))::text, 'adjust_note', 'Free for priest family', 'people', jsonb_build_array(jsonb_build_object('name', 'Adj', 'items', jsonb_build_array(jsonb_build_object('offering_id', o1))))));
+  if (a->>'total')::int <> 0 then raise exception 'FAIL full reduction to zero'; end if;
+  perform set_config('request.jwt.claims', '', true);
+end $$;
+select 'ALL CHECKS PASSED (with 0006)' as result;

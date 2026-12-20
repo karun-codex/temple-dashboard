@@ -594,3 +594,6 @@ table.mini td.mono { text-align: right; }
 @media (min-width: 900px) { .outbox-pill { bottom: 20px; left: auto; right: 20px; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .outbox-pill.off .dot { animation: none; } }
 @keyframes obx { 50% { opacity: .35; } }
+/* Amount adjustment line (Collect, receipt view, devotee page) */
+.co-adjline, .rp-adj { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 0; color: var(--ink-2); font-size: .92rem; }
+.co-adj { margin-top: 10px; }

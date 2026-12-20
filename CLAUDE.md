@@ -225,6 +225,14 @@ plan a VPS (see docs/PLAN.md §9).
   `tc-boot:{slug}`, and the last offerings/deities in `tc-get:…`. Receipt numbers, print and WhatsApp come after
   sending (from Receipts); a money-collected day is the day it is sent. Sign-out warns when receipts are waiting.
   Test: `supabase/tests/e2e-offline.js` (after e2e-local.js).
+- **Amount adjustment (2026-12-20):** Collect screen → "± Adjust amount": + (earlier balance taken now) or −
+  (reduction), amount + required reason (chips: Last balance, Paid extra last time, Rounded off, Concession; shown
+  on the receipt). Total = offerings ± adjustment, never below 0, at most ₹1,00,000 either way. Stored as
+  `receipts.adjust` (paise) + `adjust_note` (0006); included in money totals (`day_money`), shown as an
+  "Adjustment" line in the offering report (`day_counts` okey `adj`, so offerings add up to the money), on the
+  slip, WhatsApp text, receipt view and devotee page, and as an Adjustments column in Reports → By staff (+ CSV).
+  Cancel reverses it. 0006 re-creates create_receipt / count_receipt / receipt_out / report_staff from 0001/0004
+  with only these additions: copy from 0006 next time, not 0001.
 - **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
   `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
   box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
@@ -252,6 +260,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-20: Amount adjustment (+ earlier balance / − reduction, with a reason) on receipts; on slip, reports and staff report (0006).
 - 2026-12-20: Works without internet: counter draft kept on the device, offline receipts kept and sent later (outbox), no doubles (0005 client_ref), app opens offline (service worker).
 - 2026-12-20: Reports → By staff: receipts, money, cash, UPI, not paid and cancelled per staff member for any period (0004 SQL, applied by the Action).
 - 2026-12-19: Live app moved to the Mumbai project (tables, sign-up off, Vercel switched, checks pass).

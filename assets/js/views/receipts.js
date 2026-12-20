@@ -2,7 +2,7 @@
 import { state, get, post } from '../api.js';
 import { $, esc, money, icon, sheet, toast, busy, can, today, niceDate, niceTime, confirmSheet, setUrl, curPath } from '../ui.js';
 import { t, STARS, offName, lang } from '../i18n.js';
-import { printReceipt, slipCount, receiptText, openWhatsApp, qrSvg, upiLink } from '../print.js';
+import { printReceipt, slipCount, receiptText, openWhatsApp, qrSvg, upiLink, adjText, adjAmount } from '../print.js';
 
 let root, date, qtext = '', page = 1, filter = '', timer, goFn;
 
@@ -55,6 +55,7 @@ export async function openReceipt(id, fromUrl = false) {
       ${r.status === 'cancelled' ? `<p class="note bad">Cancelled: ${esc(r.cancel_reason)}</p>` : ''}
       <div class="co-sum">${r.people.map(p => `<div class="co-person"><p>${esc(p.name)}${p.star ? ` <span class="muted small" lang="ml">· ${esc(STARS[p.star][lang() === 'ml' ? 0 : 1])}</span>` : ''}</p>
         <ul>${p.items.map(i => `<li><span>${esc(offName(i))}${i.qty > 1 ? ' × ' + i.qty : ''}${i.print_mode === 'separate' ? ' <span class="pill" style="font-size:.7rem">' + esc(t('Own slip')) + '</span>' : ''}</span><span class="num">${esc(money(i.amount))}</span></li>`).join('')}</ul></div>`).join('')}</div>
+      ${r.adjust ? `<p class="co-adjline"><span>${esc(adjText(r))}</span><span class="num">${esc(adjAmount(r))}</span></p>` : ''}
       <p class="co-total"><span>${esc(t('Total'))}</span><strong>${esc(money(r.total))}</strong></p>
       ${r.status === 'active' ? `<div class="seg" role="group" aria-label="${esc(t('How to print'))}">${['smart', 'one', 'person'].map(m => `<button type="button" data-pm="${m}" aria-pressed="${m === mode}">${esc(t({ smart: 'Smart', one: 'One slip', person: 'Per name' }[m]))} <span class="muted small">${slipCount(r, m)}</span></button>`).join('')}</div>` : ''}
       <div class="actions-grid">

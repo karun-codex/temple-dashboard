@@ -86,15 +86,16 @@ async function draw() {
 // Custodian / manager: who made how many receipts and how much they collected (by day collected).
 function staffHtml() {
   if (!staff) return '';
-  const tot = staff.reduce((a, s) => ({ n: a.n + s.n, amount: a.amount + s.amount, cash: a.cash + s.cash, upi: a.upi + s.upi + s.online, pending: a.pending + s.pending, cancelled: a.cancelled + s.cancelled }), { n: 0, amount: 0, cash: 0, upi: 0, pending: 0, cancelled: 0 });
+  const tot = staff.reduce((a, s) => ({ n: a.n + s.n, amount: a.amount + s.amount, cash: a.cash + s.cash, upi: a.upi + s.upi + s.online, pending: a.pending + s.pending, cancelled: a.cancelled + s.cancelled, adjust: a.adjust + (s.adjust || 0) }), { n: 0, amount: 0, cash: 0, upi: 0, pending: 0, cancelled: 0, adjust: 0 });
   return `<section class="section"><h2>${esc(t('By staff'))} <small>by the day the money was collected</small></h2>
-    ${staff.length ? `<div class="table-wrap"><table class="table staff-table"><thead><tr><th>Staff</th><th class="n">Receipts</th><th class="n">Total</th><th class="n">Cash</th><th class="n">UPI / online</th><th class="n">Not paid</th><th class="n">Cancelled</th></tr></thead><tbody>
+    ${staff.length ? `<div class="table-wrap"><table class="table staff-table"><thead><tr><th>Staff</th><th class="n">Receipts</th><th class="n">Total</th><th class="n">Cash</th><th class="n">UPI / online</th><th class="n">${esc(t('Adjustments'))}</th><th class="n">Not paid</th><th class="n">Cancelled</th></tr></thead><tbody>
       ${staff.map(s => `<tr><td><strong>${esc(s.name)}</strong>${s.role ? `<br><span class="muted small">${esc({ custodian: 'Custodian', manager: 'Manager', counter: 'Counter staff' }[s.role] || '')}${s.active ? '' : ' · removed'}</span>` : ''}</td>
         <td class="n" data-l="Receipts">${s.n}</td><td class="n" data-l="Total"><strong>${esc(money(s.amount))}</strong></td><td class="n" data-l="Cash">${esc(money(s.cash))}</td><td class="n" data-l="UPI / online">${esc(money(s.upi + s.online))}</td>
+        <td class="n" data-l="${esc(t('Adjustments'))}">${s.adjust ? `${s.adjust > 0 ? '+' : '−'} ${esc(money(Math.abs(s.adjust)))}<br><span class="muted small">${s.adjust_n} receipts</span>` : '—'}</td>
         <td class="n" data-l="Not paid">${s.pending ? `<span class="pill warn">${esc(money(s.pending))}</span><br><span class="muted small">${s.pending_n} receipts</span>` : '—'}</td>
         <td class="n" data-l="Cancelled">${s.cancelled ? `${s.cancelled}<br><span class="muted small">${esc(money(s.cancelled_amount))}</span>` : '—'}</td></tr>`).join('')}
-      </tbody><tfoot><tr><th>All staff</th><th class="n" data-l="Receipts">${tot.n}</th><th class="n" data-l="Total">${esc(money(tot.amount))}</th><th class="n" data-l="Cash">${esc(money(tot.cash))}</th><th class="n" data-l="UPI / online">${esc(money(tot.upi))}</th><th class="n" data-l="Not paid">${tot.pending ? esc(money(tot.pending)) : '—'}</th><th class="n" data-l="Cancelled">${tot.cancelled || '—'}</th></tr></tfoot></table></div>
-      <p class="muted small">Total counts receipts still active. Cash is what each person should hand over. Cancelled receipts are not in the total.</p>`
+      </tbody><tfoot><tr><th>All staff</th><th class="n" data-l="Receipts">${tot.n}</th><th class="n" data-l="Total">${esc(money(tot.amount))}</th><th class="n" data-l="Cash">${esc(money(tot.cash))}</th><th class="n" data-l="UPI / online">${esc(money(tot.upi))}</th><th class="n" data-l="${esc(t('Adjustments'))}">${tot.adjust ? `${tot.adjust > 0 ? '+' : '−'} ${esc(money(Math.abs(tot.adjust)))}` : '—'}</th><th class="n" data-l="Not paid">${tot.pending ? esc(money(tot.pending)) : '—'}</th><th class="n" data-l="Cancelled">${tot.cancelled || '—'}</th></tr></tfoot></table></div>
+      <p class="muted small">Total counts receipts still active, with adjustments. Cash is what each person should hand over. Cancelled receipts are not in the total.</p>`
     : '<div class="empty card"><p>No receipts in this period.</p></div>'}</section>`;
 }
 
@@ -103,7 +104,7 @@ function act(a) {
   if (tab === 'summary') {
     if (a === 'print') printDoc(summaryHtml(data), 'a4');
     if (a === 'csv') { const rows = [['Offering', 'Malayalam', 'Count', 'Amount (Rs)']]; data.offerings.forEach(o => rows.push([o.name, o.name_ml, o.qty, (o.amount / 100).toFixed(2)]));
-      if (staff?.length) { rows.push([], ['Staff', 'Receipts', 'Total (Rs)', 'Cash (Rs)', 'UPI / online (Rs)', 'Not paid (Rs)', 'Cancelled']); staff.forEach(s => rows.push([s.name, s.n, (s.amount / 100).toFixed(2), (s.cash / 100).toFixed(2), ((s.upi + s.online) / 100).toFixed(2), (s.pending / 100).toFixed(2), s.cancelled])); }
+      if (staff?.length) { rows.push([], ['Staff', 'Receipts', 'Total (Rs)', 'Cash (Rs)', 'UPI / online (Rs)', 'Adjustments (Rs)', 'Not paid (Rs)', 'Cancelled']); staff.forEach(s => rows.push([s.name, s.n, (s.amount / 100).toFixed(2), (s.cash / 100).toFixed(2), ((s.upi + s.online) / 100).toFixed(2), ((s.adjust || 0) / 100).toFixed(2), (s.pending / 100).toFixed(2), s.cancelled])); }
       download(`${state.temple.slug}-offerings-${from}-to-${to}.csv`, csv(rows)); }
   } else if (tab === 'priest') {
     if (a === 'print' || a === 'print80') printDoc(priestListHtml(data, a === 'print80' ? state.temple.settings.receipt.paper === '58' ? '58' : '80' : 'a4'), a === 'print80' ? (state.temple.settings.receipt.paper === '58' ? '58' : '80') : 'a4');

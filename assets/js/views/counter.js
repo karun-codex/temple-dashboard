@@ -4,6 +4,7 @@ import { $, $$, esc, money, rupees, icon, sheet, toast, busy, can, today, addDay
 import { t, STARS, starLabel, findStars, offName, lang } from '../i18n.js';
 import { loadOfferings } from '../shell.js';
 import { printReceipt, slipCount, receiptText, waLink, qrSvg, upiLink, openWhatsApp } from '../print.js';
+import { newRef, add as outboxAdd } from '../outbox.js';
 
 const KEY = 'tc-cart-' + location.host;
 let cart, root, q = '', recallTimer, keyHandler;
@@ -12,12 +13,12 @@ const newPerson = () => ({ key: Math.random().toString(36).slice(2, 9), name: ''
 // Two ways to fill a booking: 'all' = pick offerings once, every name gets them (groups and families);
 // 'each' = every name has its own offerings. The choice is remembered on this device.
 const modePref = () => { try { return localStorage.getItem('tc-cmode') === 'each' ? 'each' : 'all'; } catch (e) { return 'all'; } };
-function fresh() { return { date: today(), phone: '', people: [newPerson()], active: 0, mode: modePref(), shared: [] }; }
+function fresh() { return { date: today(), phone: '', people: [newPerson()], active: 0, mode: modePref(), shared: [], ref: newRef() }; }
 const eligible = (p) => !!(p.name.trim() || p.star || cart.people.length === 1);
 function sync() { if (cart.mode === 'all') cart.people.forEach(p => { p.items = eligible(p) ? cart.shared.map(i => ({ ...i })) : []; }); }
-function save() { try { sessionStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} }
 function load() {
-  try { const c = JSON.parse(sessionStorage.getItem(KEY)); if (c?.people?.length) { if (c.date < today()) c.date = today(); c.mode ||= 'each'; c.shared ||= []; return c; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY)); if (c?.people?.length) { if (c.date < today()) c.date = today(); c.mode ||= 'each'; c.shared ||= []; c.ref ||= newRef(); return c; } } catch (e) {}
   return fresh();
 }
 const P = () => cart.people[cart.active];
@@ -320,7 +321,7 @@ function customSheet() {
 // ---------- collect ----------
 function payload(method, paid) {
   return {
-    puja_date: cart.date, phone: cart.phone, method, paid,
+    puja_date: cart.date, phone: cart.phone, method, paid, client_ref: cart.ref,
     people: cart.people.filter(p => p.items.length).map(p => ({ name: p.name.trim(), star: p.star, items: p.items.map(i => i.offering_id ? { offering_id: i.offering_id, qty: i.qty } : { name: i.name, price: i.price / 100, qty: i.qty, print_mode: i.print_mode }) })),
   };
 }
@@ -388,9 +389,31 @@ function collect() {
         if (win) win.location.href = waLink(receiptText(r.receipt), ph);
         done(d, r.receipt, mode);
         if (act === 'wa' && state.demo) openWhatsApp(receiptText(r.receipt), ph);
-      } catch (ex) { win?.close(); toast(ex.message, true); busy(b, false); }
+      } catch (ex) {
+        win?.close();
+        // No internet (or the server did not answer): keep it on this device and send it later.
+        if (state.sb && (ex.status === 0 || ex.status >= 500)) { savedOffline(d, method, paid); return; }
+        toast(ex.message, true); busy(b, false);
+      }
     }
   });
+}
+
+function savedOffline(d, method, paid) {
+  const body = payload(method, paid);
+  const total = cart.people.reduce((a, p) => a + p.items.reduce((x, i) => x + i.qty * i.price, 0), 0);
+  outboxAdd(body, { names: body.people.map(p => p.name || '—').join(', '), total, date: cart.date });
+  state.offerings.forEach(o => { const n = cart.people.reduce((a, p) => a + (p.items.find(i => i.offering_id === o.id)?.qty || 0), 0); o.uses += n; });
+  cart = fresh(); save(); q = '';
+  $('#cphone', root).value = ''; $('#recall', root).innerHTML = ''; $('#osearch', root).value = '';
+  drawDates(); refresh();
+  d.querySelector('.sheet-head h2').textContent = t('Saved on this device ✓');
+  d.querySelector('.sheet-body').innerHTML = `<div class="done-view"><div class="slip-anim" aria-hidden="true"><i></i></div>
+    <p class="eyebrow">${esc(t('No internet'))}</p><p class="code" style="font-size:1.4rem">${esc(money(total))}</p>
+    <p>The receipt is kept safely on this device and will be sent by itself when the internet is back. Reloading or closing the app does not lose it.</p>
+    <p class="muted small">The receipt number, print and WhatsApp come once it is sent: open <b>Receipts</b> then. The pill at the bottom shows how many are waiting.</p></div>`;
+  d.querySelector('.sheet-foot').innerHTML = `<button class="btn primary big block" type="button" data-close>${esc(t('Next devotee'))} →</button>`;
+  d.querySelector('.sheet-foot .btn').focus();
 }
 
 function done(d, r, mode) {

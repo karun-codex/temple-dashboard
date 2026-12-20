@@ -68,3 +68,13 @@ cat > demo-build/app.html <<HTML
 </html>
 HTML
 echo "Built demo-build/ (root page: index.html, live app: app.html)"
+# Service worker for the live app (works without internet): /sw.js with the list of files to keep and a version
+# that changes whenever any file changes, so phones pick up each new version.
+rm -f demo-build/assets/js/sw-live.js
+FILES=$(cd demo-build && { echo /app.html; find assets/js assets/css assets/fonts -type f \( -name '*.js' -o -name '*.css' -o -name '*.woff2' \) ! -name demo.js | sort | sed 's|^|/|'; } | python3 -c 'import sys,json;print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+VER=$(cd demo-build && cat app.html $(echo "$FILES" | python3 -c 'import sys,json;print(" ".join(f[1:] for f in json.load(sys.stdin)[1:]))') | sha1sum | cut -c1-10)
+python3 - "$VER" "$FILES" <<'PY'
+import sys
+src = open('assets/js/sw-live.js').read().replace('__VERSION__', sys.argv[1]).replace('__FILES__', sys.argv[2])
+open('demo-build/sw.js', 'w').write(src)
+PY

@@ -18,10 +18,19 @@ export const sbBoot = (slug) => sb.boot(slug);
 
 export class ApiError extends Error { constructor(msg, status, data) { super(msg); this.status = status; this.data = data; } }
 
+// The counter needs these lists even without internet: the last copy is kept on this device.
+const KEEP = /^\/api\/(offerings|deities)$/;
+const keepKey = (p) => `tc-get:${state.temple?.slug || location.host}:${p}`;
+
 export async function api(method, path, body, opts = {}) {
   if (demo || sb) {
-    try { return await (sb || demo).handle(method, path, body); }
+    try {
+      const d = await (sb || demo).handle(method, path, body);
+      if (sb && method === 'GET' && KEEP.test(path)) { try { localStorage.setItem(keepKey(path), JSON.stringify(d)); } catch (e) {} }
+      return d;
+    }
     catch (e) {
+      if (sb && e.status === 0 && method === 'GET' && KEEP.test(path)) { try { const c = JSON.parse(localStorage.getItem(keepKey(path))); if (c) return c; } catch (x) {} }
       if (sb && e.status === 401 && state.user && !path.startsWith('/api/login') && !path.startsWith('/api/platform')) { state.user = null; window.dispatchEvent(new Event('signed-out')); }
       if (e instanceof ApiError) throw e; throw new ApiError(e.message || 'Something went wrong.', e.status || 400);
     }

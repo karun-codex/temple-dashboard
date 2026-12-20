@@ -582,3 +582,15 @@ table.mini td.mono { text-align: right; }
   .staff-table tr > :first-child { grid-column: 1 / -1; }
   .staff-table [data-l]::before { content: attr(data-l); display: block; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 }
+/* Outbox pill: offline / receipts waiting to be sent (assets/js/outbox.js) */
+.outbox-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + var(--safe-b) + 76px); z-index: 60;
+  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 600 .86rem/1.2 var(--f-ui); box-shadow: 0 6px 24px rgb(0 0 0 / .12); cursor: pointer; }
+.outbox-pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); flex: none; }
+.outbox-pill.off .dot { background: #c98a12; animation: obx 1.6s ease-in-out infinite; }
+.outbox-pill.bad { border-color: color-mix(in oklab, var(--bad) 45%, var(--line)); }
+.outbox-pill.bad .dot { background: var(--bad); }
+.bad-text { color: var(--bad); }
+@media (min-width: 900px) { .outbox-pill { bottom: 20px; left: auto; right: 20px; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .outbox-pill.off .dot { animation: none; } }
+@keyframes obx { 50% { opacity: .35; } }

@@ -35,7 +35,8 @@ export async function boot() {
   else if (!b || b.demo) b = await useDemo();
   Object.assign(state, b);
   applyTheme();
-  if ('serviceWorker' in navigator && !state.demo && !state.sb && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !state.demo && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (state.offline) toast('No internet. The counter still works: receipts are kept on this device and sent when the connection is back.', true);
   // Demo addresses live in the hash; a hash change fires both events, so listen to only one.
   window.addEventListener(state.demo ? 'hashchange' : 'popstate', route);
   window.addEventListener('signed-out', () => { toast('Please sign in again.', true); route(); });
@@ -127,6 +128,7 @@ function logo(cls = '') {
 }
 
 export function renderFrame() {
+  if (state.sb) import('./outbox.js').then(m => m.start()).catch(() => {});
   const s = state.temple.settings;
   const items = NAV.filter(n => !n.min || can(n.min));
   $('#app').innerHTML = `${state.user.support ? `<div class="support-bar" role="status"><span><b>Support view</b> · signed in to ${esc(state.temple.name)} as Platform support. Everything you do here is recorded${state.temple.status !== 'active' ? ' · this temple is paused for its staff' : ''}.</span><button class="btn small" type="button" id="endsup">End support</button></div>` : ''}<div class="frame${state.user.support ? ' has-support' : ''}">
@@ -197,6 +199,8 @@ function accountSheet() {
     catch (err) { toast(err.message, true); } finally { busy(b, false); }
   });
   d.querySelector('#so').addEventListener('click', async () => {
+    const waiting = state.sb ? (await import('./outbox.js')).list().length : 0;
+    if (waiting && !confirm(`${waiting} receipt${waiting > 1 ? 's are' : ' is'} saved on this device and not sent yet (no internet). They stay here and are sent when you sign in again on this device. Sign out anyway?`)) return;
     try { await post('/api/logout'); } catch (e) {}
     state.user = null; state.csrf = null; state.offerings = null; d.close(); go('/', true);
   });

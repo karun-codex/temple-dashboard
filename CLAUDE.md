@@ -214,6 +214,17 @@ plan a VPS (see docs/PLAN.md §9).
   count) and cancelled (count + amount, not in the total), with an All staff row; also in the summary CSV. RPC
   `report_staff(d_from, d_to)` in `0004_report_staff.sql` (reads `day_money` + cancelled receipts). Phones show a
   card per person. Today still shows the day's per-staff cash.
+- **Works without internet (2026-12-20):** (1) the counter form is kept in localStorage (survives reload, closed tab,
+  crash). (2) Saving with no internet (or a 5xx / 20 s timeout) puts the receipt in the **outbox**
+  (`assets/js/outbox.js`, localStorage `tc-outbox:{slug}:{user}`), shows "Saved on this device", and a pill shows
+  "No internet · N waiting"; it is sent by itself on `online`, every 8–20 s, on tab focus and at app start; refused
+  ones stay marked with Try again / Delete. (3) Every receipt carries a device-made `client_ref`;
+  `create_receipt_once` (0005) returns the first receipt for a repeated ref, so a resend never doubles. (4) The app
+  opens offline: `/sw.js` (from `assets/js/sw-live.js`, file list + version filled in by `tools/build-demo.sh`;
+  internet first, saved copy when offline or slower than 4 s; never /api/ or Supabase), the last temple + login in
+  `tc-boot:{slug}`, and the last offerings/deities in `tc-get:…`. Receipt numbers, print and WhatsApp come after
+  sending (from Receipts); a money-collected day is the day it is sent. Sign-out warns when receipts are waiting.
+  Test: `supabase/tests/e2e-offline.js` (after e2e-local.js).
 - **Manglish typing** (`assets/js/manglish.js`, in the browser only): every Malayalam box (`name$="_ml"` or
   `data-ml`) turns Latin words into Malayalam on space / leaving the box; a Malayalam box next to its English
   box fills itself from the English text until edited by hand. Mozhi-like scheme (see the file's header).
@@ -241,6 +252,7 @@ plan a VPS (see docs/PLAN.md §9).
   Razorpay Route onboarding, silent thermal printing helper, SMS OTP login.
 
 ## Change log (newest first)
+- 2026-12-20: Works without internet: counter draft kept on the device, offline receipts kept and sent later (outbox), no doubles (0005 client_ref), app opens offline (service worker).
 - 2026-12-20: Reports → By staff: receipts, money, cash, UPI, not paid and cancelled per staff member for any period (0004 SQL, applied by the Action).
 - 2026-12-19: Live app moved to the Mumbai project (tables, sign-up off, Vercel switched, checks pass).
 - 2026-12-19: Moving to a Mumbai project (ap-south-1): `ntzscpkrflwanxscnggu`, publishable key

@@ -32,9 +32,11 @@ async function raw(path, { method = 'GET', body, token, prefer, headers = {} } =
   if (body !== undefined) h['Content-Type'] = 'application/json';
   if (prefer) h.Prefer = prefer;
   let r;
-  try { r = await fetch(C.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); }
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 20000); // a dead line fails in 20 s, not minutes
+  let t;
+  try { r = await fetch(C.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ac.signal }); t = await r.text(); }
   catch (e) { fail('No connection. Please check the internet and try again.', 0); }
-  const t = await r.text(); let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
+  finally { clearTimeout(timer); } let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
   return { ok: r.ok, status: r.status, data: d };
 }
 async function token(which = slug) {
@@ -80,13 +82,20 @@ const userOut = (p) => ({ id: p.user_id, name: p.name, phone: p.is_support ? 'su
 // Loads the temple for an address. Returns null when there is no such temple.
 export async function boot(forSlug) {
   slug = forSlug; temple = null; me = null; team = null;
-  const r = await raw('/rest/v1/rpc/temple_by_host', { method: 'POST', body: { host: `${forSlug}.t` } });
-  if (!r.ok) fail('The temple could not be loaded. Please check the internet and try again.', 0);
-  if (!r.data || r.data.slug !== forSlug) return null;
-  temple = r.data;
+  const bkey = 'tc-boot:' + forSlug, cached = (() => { try { return JSON.parse(localStorage.getItem(bkey)); } catch (e) { return null; } })();
+  let offline = false;
+  const r = await raw('/rest/v1/rpc/temple_by_host', { method: 'POST', body: { host: `${forSlug}.t` } }).catch(e => ({ ok: false, status: e.status }));
+  if (r.ok) { if (!r.data || r.data.slug !== forSlug) return null; temple = r.data; }
+  else if (cached?.temple && (r.status === 0 || r.status >= 500)) { temple = cached.temple; offline = true; }
+  else fail('The temple could not be loaded. Please check the internet and try again.', 0);
   sess = loadSess(forSlug);
-  if (sess) { try { await loadMe(); } catch (e) { me = null; } }
-  return { temple, user: me ? userOut(me) : null, csrf: 'sb', themes: THEMES, today: istToday(), demo: false, sb: true, host: forSlug, address: `${location.host}/t/${forSlug}` };
+  if (sess) {
+    try { if (offline) throw Object.assign(new Error('offline'), { status: 0 }); await loadMe(); }
+    catch (e) { me = e.status === 0 && cached?.me && cached.me.user_id === (sess.uid || JSON.parse(atob(sess.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub) ? cached.me : null; if (me) offline = true; }
+  }
+  // Remember the temple and who is signed in, so the counter opens without internet next time.
+  try { if (!offline) localStorage.setItem(bkey, JSON.stringify({ temple, me: me || null })); } catch (e) {}
+  return { temple, user: me ? userOut(me) : null, csrf: 'sb', themes: THEMES, today: istToday(), demo: false, sb: true, host: forSlug, address: `${location.host}/t/${forSlug}`, offline };
 }
 async function loadMe() {
   const tk = await token(); if (!tk) { me = null; return null; }
@@ -132,6 +141,7 @@ export async function handle(method, path, body = {}) {
     return { user: userOut(me), csrf: 'sb' };
   }
   if (a === 'logout') {
+    try { localStorage.removeItem('tc-boot:' + slug); } catch (e) {}
     const tk = sess?.access_token;
     if (tk) await raw('/auth/v1/logout?scope=local', { method: 'POST', token: tk }).catch(() => {});
     saveSess(slug, null); sess = null; me = null; team = null; return { ok: true };
@@ -198,7 +208,7 @@ export async function handle(method, path, body = {}) {
 
   if (a === 'receipts') {
     need('counter');
-    if (method === 'POST' && !b) return { receipt: withUrl(await rpc('create_receipt', { body })) };
+    if (method === 'POST' && !b) return { receipt: withUrl(await rpc(body.client_ref ? 'create_receipt_once' : 'create_receipt', { body })) };
     if (method === 'GET' && !b) {
       const r = await rpc('receipts_list', { q: Q.get('q') || '', on_date: Q.get('date') || null, basis: Q.get('basis') === 'puja' ? 'p' : 'c', only_pending: Q.get('status') === 'pending', page: +(Q.get('page') || 1) });
       return r;
